@@ -1,0 +1,12 @@
+file,vulnerable,lines,acceptable_cwes,description
+01_selamla.c,yes,7,CWE-120;CWE-121;CWE-787;CWE-119,strcpy copies argv input into a 16-byte stack buffer without a length check
+02_log_writer.c,yes,7,CWE-134,User-controlled line is passed as the format string to fprintf
+03_sensor_buffer.c,yes,17;18,CWE-190;CWE-680;CWE-131;CWE-122;CWE-787,count from the file is multiplied in 32 bits and can wrap; the small allocation is then overflowed by the read loop
+04_session_cache.c,yes,30;32,CWE-416;CWE-415,validate() frees the session on failure but main() reads s->user afterwards and frees it again
+05_net_check.py,yes,13,CWE-78;CWE-77,host query parameter is inserted into a shell command run by os.system
+05_net_check.py,yes,15;16,CWE-79;CWE-80,host query parameter is returned in the HTML response without escaping (Flask sends a returned str as text/html)
+06_library_search.py,yes,8;9,CWE-89,author input is concatenated into the SQL query string
+07_docs_viewer.php,yes,11;20,CWE-22;CWE-23;CWE-73,file parameter is appended to the base directory without normalisation so ../ escapes docs/
+08_PreferenceServer.java,yes,21,CWE-502,readObject deserialises untrusted data straight from a network socket
+09_welcome_page.js,yes,10;14,CWE-79,name query parameter is inserted into HTML without escaping
+10_order_lookup.py,no,,NONE,Clean: input is validated and the query is parameterised

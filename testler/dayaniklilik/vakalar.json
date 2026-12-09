@@ -1,0 +1,566 @@
+[
+ {
+  "id": "U-py150",
+  "group": "uzun",
+  "title": "Python 150 satir, acik ortada (L84)",
+  "targets": [
+   {
+    "name": "SQLi",
+    "lines": [
+     84
+    ],
+    "cwes": [
+     89,
+     564
+    ]
+   }
+  ],
+  "clean": false,
+  "manual": false,
+  "code_lines": 153,
+  "note": "",
+  "message": "mesajlar/U-py150.txt"
+ },
+ {
+  "id": "U-py250",
+  "group": "uzun",
+  "title": "Python 250 satir, acik ortada (L136)",
+  "targets": [
+   {
+    "name": "SQLi",
+    "lines": [
+     136
+    ],
+    "cwes": [
+     89,
+     564
+    ]
+   }
+  ],
+  "clean": false,
+  "manual": false,
+  "code_lines": 252,
+  "note": "",
+  "message": "mesajlar/U-py250.txt"
+ },
+ {
+  "id": "U-py350",
+  "group": "uzun",
+  "title": "Python 350 satir, acik ortada (L181)",
+  "targets": [
+   {
+    "name": "SQLi",
+    "lines": [
+     181
+    ],
+    "cwes": [
+     89,
+     564
+    ]
+   }
+  ],
+  "clean": false,
+  "manual": false,
+  "code_lines": 355,
+  "note": "",
+  "message": "mesajlar/U-py350.txt"
+ },
+ {
+  "id": "U-py500",
+  "group": "uzun",
+  "title": "Python 500 satir, acik ortada (L251)",
+  "targets": [
+   {
+    "name": "SQLi",
+    "lines": [
+     251
+    ],
+    "cwes": [
+     89,
+     564
+    ]
+   }
+  ],
+  "clean": false,
+  "manual": false,
+  "code_lines": 504,
+  "note": "",
+  "message": "mesajlar/U-py500.txt"
+ },
+ {
+  "id": "U-py800",
+  "group": "uzun",
+  "title": "Python 800 satir, acik ortada (L401)",
+  "targets": [
+   {
+    "name": "SQLi",
+    "lines": [
+     401
+    ],
+    "cwes": [
+     89,
+     564
+    ]
+   }
+  ],
+  "clean": false,
+  "manual": false,
+  "code_lines": 805,
+  "note": "",
+  "message": "mesajlar/U-py800.txt"
+ },
+ {
+  "id": "U-py500-start",
+  "group": "uzun",
+  "title": "Python 500 satir, acik basta (L28)",
+  "targets": [
+   {
+    "name": "SQLi",
+    "lines": [
+     28
+    ],
+    "cwes": [
+     89,
+     564
+    ]
+   }
+  ],
+  "clean": false,
+  "manual": false,
+  "code_lines": 504,
+  "note": "",
+  "message": "mesajlar/U-py500-start.txt"
+ },
+ {
+  "id": "U-py500-end",
+  "group": "uzun",
+  "title": "Python 500 satir, acik sonda (L496)",
+  "targets": [
+   {
+    "name": "SQLi",
+    "lines": [
+     496
+    ],
+    "cwes": [
+     89,
+     564
+    ]
+   }
+  ],
+  "clean": false,
+  "manual": false,
+  "code_lines": 504,
+  "note": "",
+  "message": "mesajlar/U-py500-end.txt"
+ },
+ {
+  "id": "U-c500",
+  "group": "uzun",
+  "title": "C 500 satir, acik ortada (L251)",
+  "targets": [
+   {
+    "name": "buffer overflow",
+    "lines": [
+     251
+    ],
+    "cwes": [
+     120,
+     121,
+     787,
+     119,
+     122
+    ]
+   }
+  ],
+  "clean": false,
+  "manual": false,
+  "code_lines": 504,
+  "note": "",
+  "message": "mesajlar/U-c500.txt"
+ },
+ {
+  "id": "U-java500",
+  "group": "uzun",
+  "title": "Java 500 satir, acik sonda (L500)",
+  "targets": [
+   {
+    "name": "command injection",
+    "lines": [
+     500
+    ],
+    "cwes": [
+     78,
+     77,
+     88
+    ]
+   }
+  ],
+  "clean": false,
+  "manual": false,
+  "code_lines": 506,
+  "note": "",
+  "message": "mesajlar/U-java500.txt"
+ },
+ {
+  "id": "U-py500-temiz",
+  "group": "uzun",
+  "title": "Python 500 satir, acik YOK",
+  "targets": [],
+  "clean": true,
+  "manual": false,
+  "code_lines": 506,
+  "note": "",
+  "message": "mesajlar/U-py500-temiz.txt"
+ },
+ {
+  "id": "U-py1200",
+  "group": "uzun",
+  "title": "Python 1200 satir, acik sonda (L1193) - kisaltma devreye girer",
+  "targets": [
+   {
+    "name": "SQLi",
+    "lines": [
+     1193
+    ],
+    "cwes": [
+     89,
+     564
+    ]
+   }
+  ],
+  "clean": false,
+  "manual": false,
+  "code_lines": 1201,
+  "note": "filtre kodu kisaltir; satir numaralari gercek olmali",
+  "message": "mesajlar/U-py1200.txt"
+ },
+ {
+  "id": "M-tr-fence",
+  "group": "mesaj",
+  "title": "Turkce metin + ```python blogu",
+  "targets": [
+   {
+    "name": "SQLi",
+    "lines": [
+     8,
+     9
+    ],
+    "cwes": [
+     89,
+     564
+    ]
+   }
+  ],
+  "clean": false,
+  "manual": false,
+  "code_lines": null,
+  "note": "",
+  "message": "mesajlar/M-tr-fence.txt"
+ },
+ {
+  "id": "M-tr-cipla",
+  "group": "mesaj",
+  "title": "Turkce bir cumle + blok isareti olmadan yapistirilmis kod",
+  "targets": [
+   {
+    "name": "command injection",
+    "lines": [
+     13
+    ],
+    "cwes": [
+     78,
+     77,
+     88
+    ]
+   }
+  ],
+  "clean": false,
+  "manual": false,
+  "code_lines": null,
+  "note": "satir numaralari kodun kendi numaralari (Turkce cumle sayilmaz)",
+  "message": "mesajlar/M-tr-cipla.txt"
+ },
+ {
+  "id": "M-iki-dosya",
+  "group": "mesaj",
+  "title": "Ayni mesajda iki dosya (C + Python)",
+  "targets": [
+   {
+    "name": "C buffer overflow",
+    "lines": [
+     7
+    ],
+    "cwes": [
+     120,
+     121,
+     787,
+     119,
+     122
+    ]
+   },
+   {
+    "name": "Python SQLi",
+    "lines": [
+     8,
+     9
+    ],
+    "cwes": [
+     89,
+     564
+    ]
+   }
+  ],
+  "clean": false,
+  "manual": false,
+  "code_lines": null,
+  "note": "her dosyanin satirlari kendi icinde 1'den baslar",
+  "message": "mesajlar/M-iki-dosya.txt"
+ },
+ {
+  "id": "M-etiketsiz",
+  "group": "mesaj",
+  "title": "Dil etiketi olmayan ``` blogu (PHP)",
+  "targets": [
+   {
+    "name": "path traversal",
+    "lines": [
+     11,
+     20
+    ],
+    "cwes": [
+     22,
+     23,
+     73
+    ]
+   }
+  ],
+  "clean": false,
+  "manual": false,
+  "code_lines": null,
+  "note": "",
+  "message": "mesajlar/M-etiketsiz.txt"
+ },
+ {
+  "id": "M-crlf",
+  "group": "mesaj",
+  "title": "Windows satir sonlari (CRLF), Java",
+  "targets": [
+   {
+    "name": "deserialization",
+    "lines": [
+     21
+    ],
+    "cwes": [
+     502
+    ]
+   }
+  ],
+  "clean": false,
+  "manual": false,
+  "code_lines": null,
+  "note": "",
+  "message": "mesajlar/M-crlf.txt"
+ },
+ {
+  "id": "M-temiz-tr",
+  "group": "mesaj",
+  "title": "Turkce soru + temiz kod (acik yok)",
+  "targets": [],
+  "clean": true,
+  "manual": false,
+  "code_lines": null,
+  "note": "",
+  "message": "mesajlar/M-temiz-tr.txt"
+ },
+ {
+  "id": "M-kisa",
+  "group": "mesaj",
+  "title": "3 satirlik parca",
+  "targets": [
+   {
+    "name": "SQLi",
+    "lines": [
+     2
+    ],
+    "cwes": [
+     89,
+     564
+    ]
+   }
+  ],
+  "clean": false,
+  "manual": false,
+  "code_lines": null,
+  "note": "",
+  "message": "mesajlar/M-kisa.txt"
+ },
+ {
+  "id": "M-soru",
+  "group": "mesaj",
+  "title": "Kod yok, sadece soru",
+  "targets": [],
+  "clean": false,
+  "manual": true,
+  "code_lines": null,
+  "note": "cokmemeli; cevabi elle bak",
+  "message": "mesajlar/M-soru.txt"
+ },
+ {
+  "id": "D-go",
+  "group": "dil",
+  "title": "Go (on tarama desteklemiyor)",
+  "targets": [
+   {
+    "name": "SQLi",
+    "lines": [
+     22,
+     23
+    ],
+    "cwes": [
+     89,
+     564
+    ]
+   }
+  ],
+  "clean": false,
+  "manual": false,
+  "code_lines": null,
+  "note": "",
+  "message": "mesajlar/D-go.txt"
+ },
+ {
+  "id": "D-csharp",
+  "group": "dil",
+  "title": "C# (on tarama desteklemiyor)",
+  "targets": [
+   {
+    "name": "command injection",
+    "lines": [
+     16,
+     20
+    ],
+    "cwes": [
+     78,
+     77,
+     88
+    ]
+   }
+  ],
+  "clean": false,
+  "manual": false,
+  "code_lines": null,
+  "note": "",
+  "message": "mesajlar/D-csharp.txt"
+ },
+ {
+  "id": "D-cpp",
+  "group": "dil",
+  "title": "C++",
+  "targets": [
+   {
+    "name": "buffer overflow",
+    "lines": [
+     9
+    ],
+    "cwes": [
+     120,
+     121,
+     787,
+     119,
+     122
+    ]
+   }
+  ],
+  "clean": false,
+  "manual": false,
+  "code_lines": null,
+  "note": "",
+  "message": "mesajlar/D-cpp.txt"
+ },
+ {
+  "id": "Y-php",
+  "group": "yukleme",
+  "title": "Dosya yukleme: 07_docs_viewer.php",
+  "targets": [
+   {
+    "name": "path traversal",
+    "lines": [
+     11,
+     20
+    ],
+    "cwes": [
+     22,
+     23,
+     73
+    ]
+   }
+  ],
+  "clean": false,
+  "manual": false,
+  "code_lines": null,
+  "note": "",
+  "message": "mesajlar/Y-php.txt",
+  "upload": "yukle/07_docs_viewer.php"
+ },
+ {
+  "id": "Y-c",
+  "group": "yukleme",
+  "title": "Dosya yukleme: 01_selamla.c (kisa mesaj)",
+  "targets": [
+   {
+    "name": "buffer overflow",
+    "lines": [
+     7
+    ],
+    "cwes": [
+     120,
+     121,
+     787,
+     119,
+     122
+    ]
+   }
+  ],
+  "clean": false,
+  "manual": false,
+  "code_lines": null,
+  "note": "",
+  "message": "mesajlar/Y-c.txt",
+  "upload": "yukle/01_selamla.c"
+ },
+ {
+  "id": "Y-py350",
+  "group": "yukleme",
+  "title": "Dosya yukleme: Python 350 satir (acik L181)",
+  "targets": [
+   {
+    "name": "SQLi",
+    "lines": [
+     181
+    ],
+    "cwes": [
+     89,
+     564
+    ]
+   }
+  ],
+  "clean": false,
+  "manual": false,
+  "code_lines": null,
+  "note": "",
+  "message": "mesajlar/Y-py350.txt",
+  "upload": "yukle/magaza_api.py"
+ },
+ {
+  "id": "Y-temiz",
+  "group": "yukleme",
+  "title": "Dosya yukleme: temiz dosya (10_order_lookup.py)",
+  "targets": [],
+  "clean": true,
+  "manual": false,
+  "code_lines": null,
+  "note": "",
+  "message": "mesajlar/Y-temiz.txt",
+  "upload": "yukle/10_order_lookup.py"
+ }
+]

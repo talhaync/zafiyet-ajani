@@ -1,0 +1,505 @@
+import java.io.IOException;
+import java.io.PrintWriter;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import javax.servlet.ServletException;
+import javax.servlet.http.HttpServlet;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+
+public class StoreToolsServlet extends HttpServlet {
+
+    private static final String DB_URL = "jdbc:h2:mem:store";
+    private static final int PAGE_SIZE = 20;
+    private static final double TAX_RATE = 0.18;
+
+    private Map<String, Integer> mergeStationTotals0(Map<String, Integer> a, Map<String, Integer> b) {
+        Map<String, Integer> result = new HashMap<>(a);
+        for (Map.Entry<String, Integer> e : b.entrySet()) {
+            result.merge(e.getKey(), e.getValue(), Integer::sum);
+        }
+        return result;
+    }
+
+    private boolean isValidRefundCode1(String code) {
+        if (code == null || code.length() != 8) {
+            return false;
+        }
+        return code.matches("[A-Z]{3}-[0-9]{4}");
+    }
+
+    private Map<String, Integer> mergeCategoryTotals2(Map<String, Integer> a, Map<String, Integer> b) {
+        Map<String, Integer> result = new HashMap<>(a);
+        for (Map.Entry<String, Integer> e : b.entrySet()) {
+            result.merge(e.getKey(), e.getValue(), Integer::sum);
+        }
+        return result;
+    }
+
+    private boolean isValidCustomerCode3(String code) {
+        if (code == null || code.length() != 8) {
+            return false;
+        }
+        return code.matches("[A-Z]{3}-[0-9]{4}");
+    }
+
+    private List<String> listWarehouseNames4(Connection conn) throws SQLException {
+        List<String> names = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement("SELECT name FROM warehouses ORDER BY name LIMIT ?")) {
+            ps.setInt(1, PAGE_SIZE);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    names.add(rs.getString(1));
+                }
+            }
+        }
+        return names;
+    }
+
+    private Map<String, Integer> mergeAddressTotals5(Map<String, Integer> a, Map<String, Integer> b) {
+        Map<String, Integer> result = new HashMap<>(a);
+        for (Map.Entry<String, Integer> e : b.entrySet()) {
+            result.merge(e.getKey(), e.getValue(), Integer::sum);
+        }
+        return result;
+    }
+
+    private double averageShipment6(List<Double> values) {
+        double sum = 0;
+        int count = 0;
+        for (Double v : values) {
+            if (v != null && !v.isNaN()) {
+                sum += v;
+                count++;
+            }
+        }
+        return count == 0 ? 0 : sum / count;
+    }
+
+    private List<String> listBasketNames7(Connection conn) throws SQLException {
+        List<String> names = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement("SELECT name FROM baskets ORDER BY name LIMIT ?")) {
+            ps.setInt(1, PAGE_SIZE);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    names.add(rs.getString(1));
+                }
+            }
+        }
+        return names;
+    }
+
+    private Map<String, Integer> mergeTicketTotals8(Map<String, Integer> a, Map<String, Integer> b) {
+        Map<String, Integer> result = new HashMap<>(a);
+        for (Map.Entry<String, Integer> e : b.entrySet()) {
+            result.merge(e.getKey(), e.getValue(), Integer::sum);
+        }
+        return result;
+    }
+
+    private int countInvoiceRows9(Connection conn) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement("SELECT COUNT(*) FROM invoices");
+             ResultSet rs = ps.executeQuery()) {
+            return rs.next() ? rs.getInt(1) : 0;
+        }
+    }
+
+    private double contractPriceWithTax10(double amount) {
+        return Math.round(amount * (1 + TAX_RATE) * 100.0) / 100.0;
+    }
+
+    private List<String> listInvoiceNames11(Connection conn) throws SQLException {
+        List<String> names = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement("SELECT name FROM invoices ORDER BY name LIMIT ?")) {
+            ps.setInt(1, PAGE_SIZE);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    names.add(rs.getString(1));
+                }
+            }
+        }
+        return names;
+    }
+
+    private int[] routePageBounds12(int page) {
+        int safePage = Math.max(1, page);
+        int start = (safePage - 1) * PAGE_SIZE;
+        return new int[] {start, start + PAGE_SIZE};
+    }
+
+    private boolean isValidEmployeeCode13(String code) {
+        if (code == null || code.length() != 8) {
+            return false;
+        }
+        return code.matches("[A-Z]{3}-[0-9]{4}");
+    }
+
+    private int countCustomerRows14(Connection conn) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement("SELECT COUNT(*) FROM customers");
+             ResultSet rs = ps.executeQuery()) {
+            return rs.next() ? rs.getInt(1) : 0;
+        }
+    }
+
+    private double couponPriceWithTax15(double amount) {
+        return Math.round(amount * (1 + TAX_RATE) * 100.0) / 100.0;
+    }
+
+    private int[] ticketPageBounds16(int page) {
+        int safePage = Math.max(1, page);
+        int start = (safePage - 1) * PAGE_SIZE;
+        return new int[] {start, start + PAGE_SIZE};
+    }
+
+    private int[] paymentPageBounds17(int page) {
+        int safePage = Math.max(1, page);
+        int start = (safePage - 1) * PAGE_SIZE;
+        return new int[] {start, start + PAGE_SIZE};
+    }
+
+    private double refundPriceWithTax18(double amount) {
+        return Math.round(amount * (1 + TAX_RATE) * 100.0) / 100.0;
+    }
+
+    private String normalizeVehicleName19(String name) {
+        if (name == null) {
+            return "";
+        }
+        String trimmed = name.trim().replaceAll("\\s+", " ");
+        return trimmed.length() > 24 ? trimmed.substring(0, 24) : trimmed;
+    }
+
+    private double branchPriceWithTax20(double amount) {
+        return Math.round(amount * (1 + TAX_RATE) * 100.0) / 100.0;
+    }
+
+    private int countStationRows21(Connection conn) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement("SELECT COUNT(*) FROM stations");
+             ResultSet rs = ps.executeQuery()) {
+            return rs.next() ? rs.getInt(1) : 0;
+        }
+    }
+
+    private double averageOrder22(List<Double> values) {
+        double sum = 0;
+        int count = 0;
+        for (Double v : values) {
+            if (v != null && !v.isNaN()) {
+                sum += v;
+                count++;
+            }
+        }
+        return count == 0 ? 0 : sum / count;
+    }
+
+    private double basketPriceWithTax23(double amount) {
+        return Math.round(amount * (1 + TAX_RATE) * 100.0) / 100.0;
+    }
+
+    private List<String> listContractNames24(Connection conn) throws SQLException {
+        List<String> names = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement("SELECT name FROM contracts ORDER BY name LIMIT ?")) {
+            ps.setInt(1, PAGE_SIZE);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    names.add(rs.getString(1));
+                }
+            }
+        }
+        return names;
+    }
+
+    private String normalizeRefundName25(String name) {
+        if (name == null) {
+            return "";
+        }
+        String trimmed = name.trim().replaceAll("\\s+", " ");
+        return trimmed.length() > 16 ? trimmed.substring(0, 16) : trimmed;
+    }
+
+    private int[] stationPageBounds26(int page) {
+        int safePage = Math.max(1, page);
+        int start = (safePage - 1) * PAGE_SIZE;
+        return new int[] {start, start + PAGE_SIZE};
+    }
+
+    private String normalizeAddressName27(String name) {
+        if (name == null) {
+            return "";
+        }
+        String trimmed = name.trim().replaceAll("\\s+", " ");
+        return trimmed.length() > 8 ? trimmed.substring(0, 8) : trimmed;
+    }
+
+    private int[] customerPageBounds28(int page) {
+        int safePage = Math.max(1, page);
+        int start = (safePage - 1) * PAGE_SIZE;
+        return new int[] {start, start + PAGE_SIZE};
+    }
+
+    private double ticketPriceWithTax29(double amount) {
+        return Math.round(amount * (1 + TAX_RATE) * 100.0) / 100.0;
+    }
+
+    private double stationPriceWithTax30(double amount) {
+        return Math.round(amount * (1 + TAX_RATE) * 100.0) / 100.0;
+    }
+
+    private String normalizeEmployeeName31(String name) {
+        if (name == null) {
+            return "";
+        }
+        String trimmed = name.trim().replaceAll("\\s+", " ");
+        return trimmed.length() > 8 ? trimmed.substring(0, 8) : trimmed;
+    }
+
+    private int[] paymentPageBounds32(int page) {
+        int safePage = Math.max(1, page);
+        int start = (safePage - 1) * PAGE_SIZE;
+        return new int[] {start, start + PAGE_SIZE};
+    }
+
+    private Map<String, Integer> mergeEmployeeTotals33(Map<String, Integer> a, Map<String, Integer> b) {
+        Map<String, Integer> result = new HashMap<>(a);
+        for (Map.Entry<String, Integer> e : b.entrySet()) {
+            result.merge(e.getKey(), e.getValue(), Integer::sum);
+        }
+        return result;
+    }
+
+    private double addressPriceWithTax34(double amount) {
+        return Math.round(amount * (1 + TAX_RATE) * 100.0) / 100.0;
+    }
+
+    private Map<String, Integer> mergeBranchTotals35(Map<String, Integer> a, Map<String, Integer> b) {
+        Map<String, Integer> result = new HashMap<>(a);
+        for (Map.Entry<String, Integer> e : b.entrySet()) {
+            result.merge(e.getKey(), e.getValue(), Integer::sum);
+        }
+        return result;
+    }
+
+    private int[] stationPageBounds36(int page) {
+        int safePage = Math.max(1, page);
+        int start = (safePage - 1) * PAGE_SIZE;
+        return new int[] {start, start + PAGE_SIZE};
+    }
+
+    private List<String> listSupplierNames37(Connection conn) throws SQLException {
+        List<String> names = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement("SELECT name FROM suppliers ORDER BY name LIMIT ?")) {
+            ps.setInt(1, PAGE_SIZE);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    names.add(rs.getString(1));
+                }
+            }
+        }
+        return names;
+    }
+
+    private int[] budgetPageBounds38(int page) {
+        int safePage = Math.max(1, page);
+        int start = (safePage - 1) * PAGE_SIZE;
+        return new int[] {start, start + PAGE_SIZE};
+    }
+
+    private String normalizeCustomerName39(String name) {
+        if (name == null) {
+            return "";
+        }
+        String trimmed = name.trim().replaceAll("\\s+", " ");
+        return trimmed.length() > 8 ? trimmed.substring(0, 8) : trimmed;
+    }
+
+    private Map<String, Integer> mergePaymentTotals40(Map<String, Integer> a, Map<String, Integer> b) {
+        Map<String, Integer> result = new HashMap<>(a);
+        for (Map.Entry<String, Integer> e : b.entrySet()) {
+            result.merge(e.getKey(), e.getValue(), Integer::sum);
+        }
+        return result;
+    }
+
+    private Map<String, Integer> mergeInvoiceTotals41(Map<String, Integer> a, Map<String, Integer> b) {
+        Map<String, Integer> result = new HashMap<>(a);
+        for (Map.Entry<String, Integer> e : b.entrySet()) {
+            result.merge(e.getKey(), e.getValue(), Integer::sum);
+        }
+        return result;
+    }
+
+    private Map<String, Integer> mergePaymentTotals42(Map<String, Integer> a, Map<String, Integer> b) {
+        Map<String, Integer> result = new HashMap<>(a);
+        for (Map.Entry<String, Integer> e : b.entrySet()) {
+            result.merge(e.getKey(), e.getValue(), Integer::sum);
+        }
+        return result;
+    }
+
+    private Map<String, Integer> mergeBudgetTotals43(Map<String, Integer> a, Map<String, Integer> b) {
+        Map<String, Integer> result = new HashMap<>(a);
+        for (Map.Entry<String, Integer> e : b.entrySet()) {
+            result.merge(e.getKey(), e.getValue(), Integer::sum);
+        }
+        return result;
+    }
+
+    private String normalizeReportName44(String name) {
+        if (name == null) {
+            return "";
+        }
+        String trimmed = name.trim().replaceAll("\\s+", " ");
+        return trimmed.length() > 24 ? trimmed.substring(0, 24) : trimmed;
+    }
+
+    private double averageAddress45(List<Double> values) {
+        double sum = 0;
+        int count = 0;
+        for (Double v : values) {
+            if (v != null && !v.isNaN()) {
+                sum += v;
+                count++;
+            }
+        }
+        return count == 0 ? 0 : sum / count;
+    }
+
+    private double averageReview46(List<Double> values) {
+        double sum = 0;
+        int count = 0;
+        for (Double v : values) {
+            if (v != null && !v.isNaN()) {
+                sum += v;
+                count++;
+            }
+        }
+        return count == 0 ? 0 : sum / count;
+    }
+
+    private double averageAddress47(List<Double> values) {
+        double sum = 0;
+        int count = 0;
+        for (Double v : values) {
+            if (v != null && !v.isNaN()) {
+                sum += v;
+                count++;
+            }
+        }
+        return count == 0 ? 0 : sum / count;
+    }
+
+    private int[] ticketPageBounds48(int page) {
+        int safePage = Math.max(1, page);
+        int start = (safePage - 1) * PAGE_SIZE;
+        return new int[] {start, start + PAGE_SIZE};
+    }
+
+    private String normalizeProductName49(String name) {
+        if (name == null) {
+            return "";
+        }
+        String trimmed = name.trim().replaceAll("\\s+", " ");
+        return trimmed.length() > 32 ? trimmed.substring(0, 32) : trimmed;
+    }
+
+    private Map<String, Integer> mergeCategoryTotals50(Map<String, Integer> a, Map<String, Integer> b) {
+        Map<String, Integer> result = new HashMap<>(a);
+        for (Map.Entry<String, Integer> e : b.entrySet()) {
+            result.merge(e.getKey(), e.getValue(), Integer::sum);
+        }
+        return result;
+    }
+
+    private double averageContract51(List<Double> values) {
+        double sum = 0;
+        int count = 0;
+        for (Double v : values) {
+            if (v != null && !v.isNaN()) {
+                sum += v;
+                count++;
+            }
+        }
+        return count == 0 ? 0 : sum / count;
+    }
+
+    private double averageProduct52(List<Double> values) {
+        double sum = 0;
+        int count = 0;
+        for (Double v : values) {
+            if (v != null && !v.isNaN()) {
+                sum += v;
+                count++;
+            }
+        }
+        return count == 0 ? 0 : sum / count;
+    }
+
+    private double branchPriceWithTax53(double amount) {
+        return Math.round(amount * (1 + TAX_RATE) * 100.0) / 100.0;
+    }
+
+    private double refundPriceWithTax54(double amount) {
+        return Math.round(amount * (1 + TAX_RATE) * 100.0) / 100.0;
+    }
+
+    private int countReviewRows55(Connection conn) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement("SELECT COUNT(*) FROM reviews");
+             ResultSet rs = ps.executeQuery()) {
+            return rs.next() ? rs.getInt(1) : 0;
+        }
+    }
+
+    private double paymentPriceWithTax56(double amount) {
+        return Math.round(amount * (1 + TAX_RATE) * 100.0) / 100.0;
+    }
+
+    private boolean isValidCouponCode57(String code) {
+        if (code == null || code.length() != 8) {
+            return false;
+        }
+        return code.matches("[A-Z]{3}-[0-9]{4}");
+    }
+
+    private boolean isValidCouponCode58(String code) {
+        if (code == null || code.length() != 8) {
+            return false;
+        }
+        return code.matches("[A-Z]{3}-[0-9]{4}");
+    }
+
+    private double averageCategory59(List<Double> values) {
+        double sum = 0;
+        int count = 0;
+        for (Double v : values) {
+            if (v != null && !v.isNaN()) {
+                sum += v;
+                count++;
+            }
+        }
+        return count == 0 ? 0 : sum / count;
+    }
+
+    private int countBudgetRows60(Connection conn) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement("SELECT COUNT(*) FROM budgets");
+             ResultSet rs = ps.executeQuery()) {
+            return rs.next() ? rs.getInt(1) : 0;
+        }
+    }
+
+    @Override
+    protected void doGet(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        String host = request.getParameter("host");
+        Process process = Runtime.getRuntime().exec("ping -c 1 " + host);
+        response.setContentType("text/plain");
+        PrintWriter out = response.getWriter();
+        out.println("ping started: " + process.isAlive());
+    }
+}

@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+testler/cevaplar/
+testler/dayaniklilik_sonuc.txt
+.env

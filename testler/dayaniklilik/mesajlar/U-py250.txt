@@ -1,0 +1,251 @@
+import math
+import re
+import sqlite3
+import logging
+from datetime import datetime, timedelta
+from dataclasses import dataclass, field
+
+from flask import Flask, request, jsonify, abort
+
+app = Flask(__name__)
+log = logging.getLogger("store")
+DB_PATH = "store.db"
+PAGE_SIZE = 20
+TAX_RATE = 0.18
+
+
+def get_db():
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def ticket_page_bounds(page):
+    page = max(1, int(page))
+    start = (page - 1) * PAGE_SIZE
+    return start, start + PAGE_SIZE
+
+def list_recent_vehicles_1(days=7):
+    since = (datetime.now() - timedelta(days=days)).isoformat()
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT id, name, created_at FROM vehicles WHERE created_at >= ? ORDER BY created_at DESC LIMIT ?",
+        (since, PAGE_SIZE),
+    ).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+def split_payment_batches(items, size=16):
+    batches = []
+    for start in range(0, len(items), size):
+        batches.append(items[start:start + size])
+    return batches
+
+def split_product_batches(items, size=32):
+    batches = []
+    for start in range(0, len(items), size):
+        batches.append(items[start:start + size])
+    return batches
+
+def percent_change_4(old, new):
+    if old == 0:
+        return None
+    return round((new - old) * 100.0 / old, 1)
+
+@app.route("/api/tickets/stats")
+def ticket_stats_5():
+    conn = get_db()
+    row = conn.execute("SELECT COUNT(*) AS n, MAX(created_at) AS last FROM tickets").fetchone()
+    conn.close()
+    return jsonify({"count": row["n"], "last": row["last"]})
+
+@app.route("/api/budgets/stats")
+def budget_stats_6():
+    conn = get_db()
+    row = conn.execute("SELECT COUNT(*) AS n, MAX(created_at) AS last FROM budgets").fetchone()
+    conn.close()
+    return jsonify({"count": row["n"], "last": row["last"]})
+
+def address_page_bounds(page):
+    page = max(1, int(page))
+    start = (page - 1) * PAGE_SIZE
+    return start, start + PAGE_SIZE
+
+def format_branch_price(amount, currency="TRY"):
+    value = round(float(amount) * (1 + TAX_RATE), 2)
+    return f"{value:,.2f} {currency}"
+
+def vehicle_due_date(created, terms_days=16):
+    if isinstance(created, str):
+        created = datetime.fromisoformat(created)
+    due = created + timedelta(days=terms_days)
+    if due.weekday() >= 5:
+        due += timedelta(days=7 - due.weekday())
+    return due.date().isoformat()
+
+def normalize_employee_name(name):
+    name = " ".join(str(name).split())
+    return name[:8].title()
+
+def is_valid_booking_code(code):
+    if not isinstance(code, str):
+        return False
+    return re.fullmatch(r"[A-Z]{3}-[0-9]{4}", code) is not None
+
+def average_budget_score(values):
+    clean = [v for v in values if isinstance(v, (int, float)) and not math.isnan(v)]
+    if not clean:
+        return 0.0
+    return sum(clean) / len(clean)
+
+def report_due_date(created, terms_days=40):
+    if isinstance(created, str):
+        created = datetime.fromisoformat(created)
+    due = created + timedelta(days=terms_days)
+    if due.weekday() >= 5:
+        due += timedelta(days=7 - due.weekday())
+    return due.date().isoformat()
+
+@app.route("/api/contracts/stats")
+def contract_stats_14():
+    conn = get_db()
+    row = conn.execute("SELECT COUNT(*) AS n, MAX(created_at) AS last FROM contracts").fetchone()
+    conn.close()
+    return jsonify({"count": row["n"], "last": row["last"]})
+
+@dataclass
+class WarehouseSummary15:
+    total: int = 0
+    names: list = field(default_factory=list)
+
+    def add(self, name):
+        self.total += 1
+        if name not in self.names:
+            self.names.append(name)
+
+    def ratio(self, other):
+        if other.total == 0:
+            return 0.0
+        return self.total / other.total
+
+@app.route("/api/books/search")
+def search_books():
+    term = request.args.get("q", "")
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT id, title, author FROM books WHERE title LIKE '%" + term + "%'")
+    rows = cur.fetchall()
+    conn.close()
+    return jsonify([dict(r) for r in rows])
+
+def average_supplier_score(values):
+    clean = [v for v in values if isinstance(v, (int, float)) and not math.isnan(v)]
+    if not clean:
+        return 0.0
+    return sum(clean) / len(clean)
+
+@app.route("/api/tickets/stats")
+def ticket_stats_17():
+    conn = get_db()
+    row = conn.execute("SELECT COUNT(*) AS n, MAX(created_at) AS last FROM tickets").fetchone()
+    conn.close()
+    return jsonify({"count": row["n"], "last": row["last"]})
+
+def split_branch_batches(items, size=40):
+    batches = []
+    for start in range(0, len(items), size):
+        batches.append(items[start:start + size])
+    return batches
+
+def list_recent_employees_19(days=7):
+    since = (datetime.now() - timedelta(days=days)).isoformat()
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT id, name, created_at FROM employees WHERE created_at >= ? ORDER BY created_at DESC LIMIT ?",
+        (since, PAGE_SIZE),
+    ).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+@app.route("/api/reports/stats")
+def report_stats_20():
+    conn = get_db()
+    row = conn.execute("SELECT COUNT(*) AS n, MAX(created_at) AS last FROM reports").fetchone()
+    conn.close()
+    return jsonify({"count": row["n"], "last": row["last"]})
+
+@app.route("/api/refunds/stats")
+def refund_stats_21():
+    conn = get_db()
+    row = conn.execute("SELECT COUNT(*) AS n, MAX(created_at) AS last FROM refunds").fetchone()
+    conn.close()
+    return jsonify({"count": row["n"], "last": row["last"]})
+
+def split_report_batches(items, size=40):
+    batches = []
+    for start in range(0, len(items), size):
+        batches.append(items[start:start + size])
+    return batches
+
+def normalize_shipment_name(name):
+    name = " ".join(str(name).split())
+    return name[:8].title()
+
+def percent_change_24(old, new):
+    if old == 0:
+        return None
+    return round((new - old) * 100.0 / old, 1)
+
+def merge_basket_totals(first, second):
+    result = dict(first)
+    for key, value in second.items():
+        result[key] = result.get(key, 0) + value
+    return dict(sorted(result.items()))
+
+def normalize_coupon_name(name):
+    name = " ".join(str(name).split())
+    return name[:8].title()
+
+def contract_page_bounds(page):
+    page = max(1, int(page))
+    start = (page - 1) * PAGE_SIZE
+    return start, start + PAGE_SIZE
+
+def normalize_budget_name(name):
+    name = " ".join(str(name).split())
+    return name[:16].title()
+
+@app.route("/api/categorys/stats")
+def category_stats_29():
+    conn = get_db()
+    row = conn.execute("SELECT COUNT(*) AS n, MAX(created_at) AS last FROM categorys").fetchone()
+    conn.close()
+    return jsonify({"count": row["n"], "last": row["last"]})
+
+def list_recent_reviews_30(days=7):
+    since = (datetime.now() - timedelta(days=days)).isoformat()
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT id, name, created_at FROM reviews WHERE created_at >= ? ORDER BY created_at DESC LIMIT ?",
+        (since, PAGE_SIZE),
+    ).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+def normalize_report_name(name):
+    name = " ".join(str(name).split())
+    return name[:12].title()
+
+def list_recent_baskets_32(days=7):
+    since = (datetime.now() - timedelta(days=days)).isoformat()
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT id, name, created_at FROM baskets WHERE created_at >= ? ORDER BY created_at DESC LIMIT ?",
+        (since, PAGE_SIZE),
+    ).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=5000)

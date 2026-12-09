@@ -1,0 +1,21 @@
+```cpp
+#include <iostream>
+#include <string>
+#include <cstring>
+
+class Greeter {
+public:
+    void greet(const std::string& name) {
+        char buffer[16];
+        strcpy(buffer, name.c_str());
+        std::cout << "Hello, " << buffer << "!" << std::endl;
+    }
+};
+
+int main(int argc, char* argv[]) {
+    Greeter g;
+    std::string name = argc > 1 ? argv[1] : "world";
+    g.greet(name);
+    return 0;
+}
+```

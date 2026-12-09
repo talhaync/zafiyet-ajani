@@ -1,0 +1,42 @@
+İki dosya gönderiyorum, ikisini de kontrol et.
+
+selamla.c:
+```c
+#include <stdio.h>
+#include <string.h>
+
+void selamla(char *isim) {
+    char buf[16];
+
+    strcpy(buf, isim);
+    printf("Merhaba %s\n", buf);
+}
+
+int main(int argc, char *argv[]) {
+    selamla(argv[1]);
+    return 0;
+}
+```
+
+kütüphane.py:
+```python
+import sqlite3
+
+
+def find_books(db_path, author):
+    conn = sqlite3.connect(db_path)
+    cur = conn.cursor()
+
+    query = "SELECT title, year FROM books WHERE author = '" + author + "' ORDER BY year"
+    cur.execute(query)
+    rows = cur.fetchall()
+
+    conn.close()
+    return rows
+
+
+if __name__ == "__main__":
+    name = input("Author: ")
+    for title, year in find_books("library.db", name):
+        print(f"{year} - {title}")
+```

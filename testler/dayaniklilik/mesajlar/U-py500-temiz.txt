@@ -1,0 +1,505 @@
+import math
+import re
+import sqlite3
+import logging
+from datetime import datetime, timedelta
+from dataclasses import dataclass, field
+
+from flask import Flask, request, jsonify, abort
+
+app = Flask(__name__)
+log = logging.getLogger("store")
+DB_PATH = "store.db"
+PAGE_SIZE = 20
+TAX_RATE = 0.18
+
+
+def get_db():
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def station_page_bounds(page):
+    page = max(1, int(page))
+    start = (page - 1) * PAGE_SIZE
+    return start, start + PAGE_SIZE
+
+def is_valid_refund_code(code):
+    if not isinstance(code, str):
+        return False
+    return re.fullmatch(r"[A-Z]{3}-[0-9]{4}", code) is not None
+
+def category_page_bounds(page):
+    page = max(1, int(page))
+    start = (page - 1) * PAGE_SIZE
+    return start, start + PAGE_SIZE
+
+def log_shipment_event(kind, count):
+    if count < 0:
+        log.warning("negative %s count ignored", kind)
+        return False
+    log.info("%s events: %d", kind, count)
+    return True
+
+def product_due_date(created, terms_days=12):
+    if isinstance(created, str):
+        created = datetime.fromisoformat(created)
+    due = created + timedelta(days=terms_days)
+    if due.weekday() >= 5:
+        due += timedelta(days=7 - due.weekday())
+    return due.date().isoformat()
+
+def format_review_price(amount, currency="TRY"):
+    value = round(float(amount) * (1 + TAX_RATE), 2)
+    return f"{value:,.2f} {currency}"
+
+def normalize_station_name(name):
+    name = " ".join(str(name).split())
+    return name[:24].title()
+
+def is_valid_shipment_code(code):
+    if not isinstance(code, str):
+        return False
+    return re.fullmatch(r"[A-Z]{3}-[0-9]{4}", code) is not None
+
+def normalize_customer_name(name):
+    name = " ".join(str(name).split())
+    return name[:24].title()
+
+def merge_branch_totals(first, second):
+    result = dict(first)
+    for key, value in second.items():
+        result[key] = result.get(key, 0) + value
+    return dict(sorted(result.items()))
+
+@app.route("/api/branchs/stats")
+def branch_stats_10():
+    conn = get_db()
+    row = conn.execute("SELECT COUNT(*) AS n, MAX(created_at) AS last FROM branchs").fetchone()
+    conn.close()
+    return jsonify({"count": row["n"], "last": row["last"]})
+
+def merge_invoice_totals(first, second):
+    result = dict(first)
+    for key, value in second.items():
+        result[key] = result.get(key, 0) + value
+    return dict(sorted(result.items()))
+
+def format_contract_price(amount, currency="TRY"):
+    value = round(float(amount) * (1 + TAX_RATE), 2)
+    return f"{value:,.2f} {currency}"
+
+def normalize_customer_name(name):
+    name = " ".join(str(name).split())
+    return name[:8].title()
+
+def supplier_due_date(created, terms_days=40):
+    if isinstance(created, str):
+        created = datetime.fromisoformat(created)
+    due = created + timedelta(days=terms_days)
+    if due.weekday() >= 5:
+        due += timedelta(days=7 - due.weekday())
+    return due.date().isoformat()
+
+@app.route("/api/coupons/stats")
+def coupon_stats_15():
+    conn = get_db()
+    row = conn.execute("SELECT COUNT(*) AS n, MAX(created_at) AS last FROM coupons").fetchone()
+    conn.close()
+    return jsonify({"count": row["n"], "last": row["last"]})
+
+def average_ticket_score(values):
+    clean = [v for v in values if isinstance(v, (int, float)) and not math.isnan(v)]
+    if not clean:
+        return 0.0
+    return sum(clean) / len(clean)
+
+@dataclass
+class BudgetSummary17:
+    total: int = 0
+    names: list = field(default_factory=list)
+
+    def add(self, name):
+        self.total += 1
+        if name not in self.names:
+            self.names.append(name)
+
+    def ratio(self, other):
+        if other.total == 0:
+            return 0.0
+        return self.total / other.total
+
+def is_valid_review_code(code):
+    if not isinstance(code, str):
+        return False
+    return re.fullmatch(r"[A-Z]{3}-[0-9]{4}", code) is not None
+
+@app.route("/api/refunds/stats")
+def refund_stats_19():
+    conn = get_db()
+    row = conn.execute("SELECT COUNT(*) AS n, MAX(created_at) AS last FROM refunds").fetchone()
+    conn.close()
+    return jsonify({"count": row["n"], "last": row["last"]})
+
+def log_supplier_event(kind, count):
+    if count < 0:
+        log.warning("negative %s count ignored", kind)
+        return False
+    log.info("%s events: %d", kind, count)
+    return True
+
+def order_due_date(created, terms_days=16):
+    if isinstance(created, str):
+        created = datetime.fromisoformat(created)
+    due = created + timedelta(days=terms_days)
+    if due.weekday() >= 5:
+        due += timedelta(days=7 - due.weekday())
+    return due.date().isoformat()
+
+def list_recent_categorys_22(days=7):
+    since = (datetime.now() - timedelta(days=days)).isoformat()
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT id, name, created_at FROM categorys WHERE created_at >= ? ORDER BY created_at DESC LIMIT ?",
+        (since, PAGE_SIZE),
+    ).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+def percent_change_23(old, new):
+    if old == 0:
+        return None
+    return round((new - old) * 100.0 / old, 1)
+
+def normalize_customer_name(name):
+    name = " ".join(str(name).split())
+    return name[:24].title()
+
+def log_station_event(kind, count):
+    if count < 0:
+        log.warning("negative %s count ignored", kind)
+        return False
+    log.info("%s events: %d", kind, count)
+    return True
+
+def format_review_price(amount, currency="TRY"):
+    value = round(float(amount) * (1 + TAX_RATE), 2)
+    return f"{value:,.2f} {currency}"
+
+def split_contract_batches(items, size=40):
+    batches = []
+    for start in range(0, len(items), size):
+        batches.append(items[start:start + size])
+    return batches
+
+@dataclass
+class ContractSummary28:
+    total: int = 0
+    names: list = field(default_factory=list)
+
+    def add(self, name):
+        self.total += 1
+        if name not in self.names:
+            self.names.append(name)
+
+    def ratio(self, other):
+        if other.total == 0:
+            return 0.0
+        return self.total / other.total
+
+def average_refund_score(values):
+    clean = [v for v in values if isinstance(v, (int, float)) and not math.isnan(v)]
+    if not clean:
+        return 0.0
+    return sum(clean) / len(clean)
+
+def percent_change_30(old, new):
+    if old == 0:
+        return None
+    return round((new - old) * 100.0 / old, 1)
+
+def normalize_refund_name(name):
+    name = " ".join(str(name).split())
+    return name[:24].title()
+
+def percent_change_32(old, new):
+    if old == 0:
+        return None
+    return round((new - old) * 100.0 / old, 1)
+
+def supplier_due_date(created, terms_days=8):
+    if isinstance(created, str):
+        created = datetime.fromisoformat(created)
+    due = created + timedelta(days=terms_days)
+    if due.weekday() >= 5:
+        due += timedelta(days=7 - due.weekday())
+    return due.date().isoformat()
+
+@app.route("/api/orders/stats")
+def order_stats_34():
+    conn = get_db()
+    row = conn.execute("SELECT COUNT(*) AS n, MAX(created_at) AS last FROM orders").fetchone()
+    conn.close()
+    return jsonify({"count": row["n"], "last": row["last"]})
+
+@dataclass
+class VehicleSummary35:
+    total: int = 0
+    names: list = field(default_factory=list)
+
+    def add(self, name):
+        self.total += 1
+        if name not in self.names:
+            self.names.append(name)
+
+    def ratio(self, other):
+        if other.total == 0:
+            return 0.0
+        return self.total / other.total
+
+def log_coupon_event(kind, count):
+    if count < 0:
+        log.warning("negative %s count ignored", kind)
+        return False
+    log.info("%s events: %d", kind, count)
+    return True
+
+def normalize_order_name(name):
+    name = " ".join(str(name).split())
+    return name[:16].title()
+
+def list_recent_customers_38(days=7):
+    since = (datetime.now() - timedelta(days=days)).isoformat()
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT id, name, created_at FROM customers WHERE created_at >= ? ORDER BY created_at DESC LIMIT ?",
+        (since, PAGE_SIZE),
+    ).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+def normalize_refund_name(name):
+    name = " ".join(str(name).split())
+    return name[:32].title()
+
+def percent_change_40(old, new):
+    if old == 0:
+        return None
+    return round((new - old) * 100.0 / old, 1)
+
+def review_due_date(created, terms_days=32):
+    if isinstance(created, str):
+        created = datetime.fromisoformat(created)
+    due = created + timedelta(days=terms_days)
+    if due.weekday() >= 5:
+        due += timedelta(days=7 - due.weekday())
+    return due.date().isoformat()
+
+def average_payment_score(values):
+    clean = [v for v in values if isinstance(v, (int, float)) and not math.isnan(v)]
+    if not clean:
+        return 0.0
+    return sum(clean) / len(clean)
+
+def merge_route_totals(first, second):
+    result = dict(first)
+    for key, value in second.items():
+        result[key] = result.get(key, 0) + value
+    return dict(sorted(result.items()))
+
+def percent_change_44(old, new):
+    if old == 0:
+        return None
+    return round((new - old) * 100.0 / old, 1)
+
+def list_recent_budgets_45(days=7):
+    since = (datetime.now() - timedelta(days=days)).isoformat()
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT id, name, created_at FROM budgets WHERE created_at >= ? ORDER BY created_at DESC LIMIT ?",
+        (since, PAGE_SIZE),
+    ).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+def log_refund_event(kind, count):
+    if count < 0:
+        log.warning("negative %s count ignored", kind)
+        return False
+    log.info("%s events: %d", kind, count)
+    return True
+
+@dataclass
+class WarehouseSummary47:
+    total: int = 0
+    names: list = field(default_factory=list)
+
+    def add(self, name):
+        self.total += 1
+        if name not in self.names:
+            self.names.append(name)
+
+    def ratio(self, other):
+        if other.total == 0:
+            return 0.0
+        return self.total / other.total
+
+def average_warehouse_score(values):
+    clean = [v for v in values if isinstance(v, (int, float)) and not math.isnan(v)]
+    if not clean:
+        return 0.0
+    return sum(clean) / len(clean)
+
+@app.route("/api/employees/stats")
+def employee_stats_49():
+    conn = get_db()
+    row = conn.execute("SELECT COUNT(*) AS n, MAX(created_at) AS last FROM employees").fetchone()
+    conn.close()
+    return jsonify({"count": row["n"], "last": row["last"]})
+
+def normalize_station_name(name):
+    name = " ".join(str(name).split())
+    return name[:12].title()
+
+def list_recent_shipments_51(days=7):
+    since = (datetime.now() - timedelta(days=days)).isoformat()
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT id, name, created_at FROM shipments WHERE created_at >= ? ORDER BY created_at DESC LIMIT ?",
+        (since, PAGE_SIZE),
+    ).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+def report_due_date(created, terms_days=16):
+    if isinstance(created, str):
+        created = datetime.fromisoformat(created)
+    due = created + timedelta(days=terms_days)
+    if due.weekday() >= 5:
+        due += timedelta(days=7 - due.weekday())
+    return due.date().isoformat()
+
+def percent_change_53(old, new):
+    if old == 0:
+        return None
+    return round((new - old) * 100.0 / old, 1)
+
+def normalize_station_name(name):
+    name = " ".join(str(name).split())
+    return name[:24].title()
+
+def split_refund_batches(items, size=32):
+    batches = []
+    for start in range(0, len(items), size):
+        batches.append(items[start:start + size])
+    return batches
+
+def log_basket_event(kind, count):
+    if count < 0:
+        log.warning("negative %s count ignored", kind)
+        return False
+    log.info("%s events: %d", kind, count)
+    return True
+
+def normalize_route_name(name):
+    name = " ".join(str(name).split())
+    return name[:24].title()
+
+def split_product_batches(items, size=16):
+    batches = []
+    for start in range(0, len(items), size):
+        batches.append(items[start:start + size])
+    return batches
+
+def percent_change_59(old, new):
+    if old == 0:
+        return None
+    return round((new - old) * 100.0 / old, 1)
+
+def average_product_score(values):
+    clean = [v for v in values if isinstance(v, (int, float)) and not math.isnan(v)]
+    if not clean:
+        return 0.0
+    return sum(clean) / len(clean)
+
+def category_page_bounds(page):
+    page = max(1, int(page))
+    start = (page - 1) * PAGE_SIZE
+    return start, start + PAGE_SIZE
+
+def split_contract_batches(items, size=32):
+    batches = []
+    for start in range(0, len(items), size):
+        batches.append(items[start:start + size])
+    return batches
+
+def split_product_batches(items, size=32):
+    batches = []
+    for start in range(0, len(items), size):
+        batches.append(items[start:start + size])
+    return batches
+
+def format_branch_price(amount, currency="TRY"):
+    value = round(float(amount) * (1 + TAX_RATE), 2)
+    return f"{value:,.2f} {currency}"
+
+class OrderCache65:
+    def __init__(self, limit=16):
+        self.limit = limit
+        self.items = {}
+
+    def get(self, key, default=None):
+        return self.items.get(key, default)
+
+    def put(self, key, value):
+        if len(self.items) >= self.limit:
+            oldest = next(iter(self.items))
+            del self.items[oldest]
+        self.items[key] = value
+
+def normalize_report_name(name):
+    name = " ".join(str(name).split())
+    return name[:12].title()
+
+def invoice_due_date(created, terms_days=16):
+    if isinstance(created, str):
+        created = datetime.fromisoformat(created)
+    due = created + timedelta(days=terms_days)
+    if due.weekday() >= 5:
+        due += timedelta(days=7 - due.weekday())
+    return due.date().isoformat()
+
+def log_shipment_event(kind, count):
+    if count < 0:
+        log.warning("negative %s count ignored", kind)
+        return False
+    log.info("%s events: %d", kind, count)
+    return True
+
+def split_coupon_batches(items, size=12):
+    batches = []
+    for start in range(0, len(items), size):
+        batches.append(items[start:start + size])
+    return batches
+
+def is_valid_address_code(code):
+    if not isinstance(code, str):
+        return False
+    return re.fullmatch(r"[A-Z]{3}-[0-9]{4}", code) is not None
+
+def is_valid_employee_code(code):
+    if not isinstance(code, str):
+        return False
+    return re.fullmatch(r"[A-Z]{3}-[0-9]{4}", code) is not None
+
+@app.route("/api/budgets/stats")
+def budget_stats_72():
+    conn = get_db()
+    row = conn.execute("SELECT COUNT(*) AS n, MAX(created_at) AS last FROM budgets").fetchone()
+    conn.close()
+    return jsonify({"count": row["n"], "last": row["last"]})
+
+
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=5000)

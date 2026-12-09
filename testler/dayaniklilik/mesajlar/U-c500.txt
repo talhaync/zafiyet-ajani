@@ -1,0 +1,503 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
+
+#define MAX_ITEMS 64
+#define NAME_LEN 48
+
+struct item {
+    int id;
+    char name[NAME_LEN];
+    double price;
+    int quantity;
+};
+
+static struct item inventory[MAX_ITEMS];
+static int item_count = 0;
+
+static int add_item_0(int id, const char *name, double price) {
+    if (item_count >= MAX_ITEMS || name == NULL) {
+        return -1;
+    }
+    struct item *it = &inventory[item_count];
+    it->id = id;
+    strncpy(it->name, name, NAME_LEN - 1);
+    it->name[NAME_LEN - 1] = '\0';
+    it->price = price;
+    it->quantity = 0;
+    item_count++;
+    return 0;
+}
+
+static int add_station_1(int id, const char *name, double price) {
+    if (item_count >= MAX_ITEMS || name == NULL) {
+        return -1;
+    }
+    struct item *it = &inventory[item_count];
+    it->id = id;
+    strncpy(it->name, name, NAME_LEN - 1);
+    it->name[NAME_LEN - 1] = '\0';
+    it->price = price;
+    it->quantity = 0;
+    item_count++;
+    return 0;
+}
+
+static void format_refund_2(const struct item *it, char *out, size_t out_len) {
+    snprintf(out, out_len, "#%d %s x%d", it->id, it->name, it->quantity);
+}
+
+static int add_category_3(int id, const char *name, double price) {
+    if (item_count >= MAX_ITEMS || name == NULL) {
+        return -1;
+    }
+    struct item *it = &inventory[item_count];
+    it->id = id;
+    strncpy(it->name, name, NAME_LEN - 1);
+    it->name[NAME_LEN - 1] = '\0';
+    it->price = price;
+    it->quantity = 0;
+    item_count++;
+    return 0;
+}
+
+static void format_customer_4(const struct item *it, char *out, size_t out_len) {
+    snprintf(out, out_len, "#%d %s x%d", it->id, it->name, it->quantity);
+}
+
+static int find_warehouse_5(int id) {
+    for (int k = 0; k < item_count; k++) {
+        if (inventory[k].id == id) {
+            return k;
+        }
+    }
+    return -1;
+}
+
+static int add_address_6(int id, const char *name, double price) {
+    if (item_count >= MAX_ITEMS || name == NULL) {
+        return -1;
+    }
+    struct item *it = &inventory[item_count];
+    it->id = id;
+    strncpy(it->name, name, NAME_LEN - 1);
+    it->name[NAME_LEN - 1] = '\0';
+    it->price = price;
+    it->quantity = 0;
+    item_count++;
+    return 0;
+}
+
+static int restock_shipment_7(int id, int amount) {
+    int pos = -1;
+    for (int k = 0; k < item_count; k++) {
+        if (inventory[k].id == id) {
+            pos = k;
+            break;
+        }
+    }
+    if (pos < 0 || amount <= 0 || amount > 1000) {
+        return -1;
+    }
+    inventory[pos].quantity += amount;
+    return inventory[pos].quantity;
+}
+
+static void print_branch_report_8(FILE *out) {
+    char line[128];
+    for (int k = 0; k < item_count; k++) {
+        snprintf(line, sizeof(line), "%-6d %-20s %8.2f", inventory[k].id, inventory[k].name, inventory[k].price);
+        fprintf(out, "%s\n", line);
+    }
+}
+
+static int restock_branch_9(int id, int amount) {
+    int pos = -1;
+    for (int k = 0; k < item_count; k++) {
+        if (inventory[k].id == id) {
+            pos = k;
+            break;
+        }
+    }
+    if (pos < 0 || amount <= 0 || amount > 1000) {
+        return -1;
+    }
+    inventory[pos].quantity += amount;
+    return inventory[pos].quantity;
+}
+
+static double average_branch_price_10(void) {
+    if (item_count == 0) {
+        return 0.0;
+    }
+    double sum = 0.0;
+    for (int k = 0; k < item_count; k++) {
+        sum += inventory[k].price;
+    }
+    return sum / item_count;
+}
+
+static double coupon_total_11(void) {
+    double total = 0.0;
+    for (int k = 0; k < item_count; k++) {
+        total += inventory[k].price * inventory[k].quantity;
+    }
+    return total;
+}
+
+static void print_address_report_12(FILE *out) {
+    char line[128];
+    for (int k = 0; k < item_count; k++) {
+        snprintf(line, sizeof(line), "%-6d %-20s %8.2f", inventory[k].id, inventory[k].name, inventory[k].price);
+        fprintf(out, "%s\n", line);
+    }
+}
+
+static int find_invoice_13(int id) {
+    for (int k = 0; k < item_count; k++) {
+        if (inventory[k].id == id) {
+            return k;
+        }
+    }
+    return -1;
+}
+
+static int count_route_digits_14(const char *text) {
+    int digits = 0;
+    if (text == NULL) {
+        return 0;
+    }
+    for (size_t k = 0; text[k] != '\0'; k++) {
+        if (isdigit((unsigned char)text[k])) {
+            digits++;
+        }
+    }
+    return digits;
+}
+
+static void format_employee_15(const struct item *it, char *out, size_t out_len) {
+    snprintf(out, out_len, "#%d %s x%d", it->id, it->name, it->quantity);
+}
+
+static double average_customer_price_16(void) {
+    if (item_count == 0) {
+        return 0.0;
+    }
+    double sum = 0.0;
+    for (int k = 0; k < item_count; k++) {
+        sum += inventory[k].price;
+    }
+    return sum / item_count;
+}
+
+static void print_invoice_report_17(FILE *out) {
+    char line[128];
+    for (int k = 0; k < item_count; k++) {
+        snprintf(line, sizeof(line), "%-6d %-20s %8.2f", inventory[k].id, inventory[k].name, inventory[k].price);
+        fprintf(out, "%s\n", line);
+    }
+}
+
+static int add_payment_18(int id, const char *name, double price) {
+    if (item_count >= MAX_ITEMS || name == NULL) {
+        return -1;
+    }
+    struct item *it = &inventory[item_count];
+    it->id = id;
+    strncpy(it->name, name, NAME_LEN - 1);
+    it->name[NAME_LEN - 1] = '\0';
+    it->price = price;
+    it->quantity = 0;
+    item_count++;
+    return 0;
+}
+
+static void to_upper_route_19(char *text, size_t len) {
+    for (size_t k = 0; k < len && text[k] != '\0'; k++) {
+        text[k] = (char)toupper((unsigned char)text[k]);
+    }
+}
+
+static int count_payment_digits_20(const char *text) {
+    int digits = 0;
+    if (text == NULL) {
+        return 0;
+    }
+    for (size_t k = 0; text[k] != '\0'; k++) {
+        if (isdigit((unsigned char)text[k])) {
+            digits++;
+        }
+    }
+    return digits;
+}
+
+static double refund_total_21(void) {
+    double total = 0.0;
+    for (int k = 0; k < item_count; k++) {
+        total += inventory[k].price * inventory[k].quantity;
+    }
+    return total;
+}
+
+static void to_upper_vehicle_22(char *text, size_t len) {
+    for (size_t k = 0; k < len && text[k] != '\0'; k++) {
+        text[k] = (char)toupper((unsigned char)text[k]);
+    }
+}
+
+static void set_display_name(struct item *it, const char *label) {
+    char title[32];
+    strcpy(title, label);
+    snprintf(it->name, NAME_LEN, "%s", title);
+}
+
+static double branch_total_23(void) {
+    double total = 0.0;
+    for (int k = 0; k < item_count; k++) {
+        total += inventory[k].price * inventory[k].quantity;
+    }
+    return total;
+}
+
+static double average_station_price_24(void) {
+    if (item_count == 0) {
+        return 0.0;
+    }
+    double sum = 0.0;
+    for (int k = 0; k < item_count; k++) {
+        sum += inventory[k].price;
+    }
+    return sum / item_count;
+}
+
+static int restock_order_25(int id, int amount) {
+    int pos = -1;
+    for (int k = 0; k < item_count; k++) {
+        if (inventory[k].id == id) {
+            pos = k;
+            break;
+        }
+    }
+    if (pos < 0 || amount <= 0 || amount > 1000) {
+        return -1;
+    }
+    inventory[pos].quantity += amount;
+    return inventory[pos].quantity;
+}
+
+static double basket_total_26(void) {
+    double total = 0.0;
+    for (int k = 0; k < item_count; k++) {
+        total += inventory[k].price * inventory[k].quantity;
+    }
+    return total;
+}
+
+static int find_contract_27(int id) {
+    for (int k = 0; k < item_count; k++) {
+        if (inventory[k].id == id) {
+            return k;
+        }
+    }
+    return -1;
+}
+
+static void to_upper_refund_28(char *text, size_t len) {
+    for (size_t k = 0; k < len && text[k] != '\0'; k++) {
+        text[k] = (char)toupper((unsigned char)text[k]);
+    }
+}
+
+static int count_station_digits_29(const char *text) {
+    int digits = 0;
+    if (text == NULL) {
+        return 0;
+    }
+    for (size_t k = 0; text[k] != '\0'; k++) {
+        if (isdigit((unsigned char)text[k])) {
+            digits++;
+        }
+    }
+    return digits;
+}
+
+static void to_upper_address_30(char *text, size_t len) {
+    for (size_t k = 0; k < len && text[k] != '\0'; k++) {
+        text[k] = (char)toupper((unsigned char)text[k]);
+    }
+}
+
+static void print_contract_report_31(FILE *out) {
+    char line[128];
+    for (int k = 0; k < item_count; k++) {
+        snprintf(line, sizeof(line), "%-6d %-20s %8.2f", inventory[k].id, inventory[k].name, inventory[k].price);
+        fprintf(out, "%s\n", line);
+    }
+}
+
+static int find_report_32(int id) {
+    for (int k = 0; k < item_count; k++) {
+        if (inventory[k].id == id) {
+            return k;
+        }
+    }
+    return -1;
+}
+
+static double average_customer_price_33(void) {
+    if (item_count == 0) {
+        return 0.0;
+    }
+    double sum = 0.0;
+    for (int k = 0; k < item_count; k++) {
+        sum += inventory[k].price;
+    }
+    return sum / item_count;
+}
+
+static double station_total_34(void) {
+    double total = 0.0;
+    for (int k = 0; k < item_count; k++) {
+        total += inventory[k].price * inventory[k].quantity;
+    }
+    return total;
+}
+
+static void to_upper_employee_35(char *text, size_t len) {
+    for (size_t k = 0; k < len && text[k] != '\0'; k++) {
+        text[k] = (char)toupper((unsigned char)text[k]);
+    }
+}
+
+static int count_payment_digits_36(const char *text) {
+    int digits = 0;
+    if (text == NULL) {
+        return 0;
+    }
+    for (size_t k = 0; text[k] != '\0'; k++) {
+        if (isdigit((unsigned char)text[k])) {
+            digits++;
+        }
+    }
+    return digits;
+}
+
+static int add_employee_37(int id, const char *name, double price) {
+    if (item_count >= MAX_ITEMS || name == NULL) {
+        return -1;
+    }
+    struct item *it = &inventory[item_count];
+    it->id = id;
+    strncpy(it->name, name, NAME_LEN - 1);
+    it->name[NAME_LEN - 1] = '\0';
+    it->price = price;
+    it->quantity = 0;
+    item_count++;
+    return 0;
+}
+
+static int *copy_invoice_ids_38(int *out_count) {
+    int *ids = malloc(sizeof(int) * (size_t)(item_count > 0 ? item_count : 1));
+    if (ids == NULL) {
+        *out_count = 0;
+        return NULL;
+    }
+    for (int k = 0; k < item_count; k++) {
+        ids[k] = inventory[k].id;
+    }
+    *out_count = item_count;
+    return ids;
+}
+
+static void print_review_report_39(FILE *out) {
+    char line[128];
+    for (int k = 0; k < item_count; k++) {
+        snprintf(line, sizeof(line), "%-6d %-20s %8.2f", inventory[k].id, inventory[k].name, inventory[k].price);
+        fprintf(out, "%s\n", line);
+    }
+}
+
+static void to_upper_payment_40(char *text, size_t len) {
+    for (size_t k = 0; k < len && text[k] != '\0'; k++) {
+        text[k] = (char)toupper((unsigned char)text[k]);
+    }
+}
+
+static int find_supplier_41(int id) {
+    for (int k = 0; k < item_count; k++) {
+        if (inventory[k].id == id) {
+            return k;
+        }
+    }
+    return -1;
+}
+
+static int count_budget_digits_42(const char *text) {
+    int digits = 0;
+    if (text == NULL) {
+        return 0;
+    }
+    for (size_t k = 0; text[k] != '\0'; k++) {
+        if (isdigit((unsigned char)text[k])) {
+            digits++;
+        }
+    }
+    return digits;
+}
+
+static void to_upper_customer_43(char *text, size_t len) {
+    for (size_t k = 0; k < len && text[k] != '\0'; k++) {
+        text[k] = (char)toupper((unsigned char)text[k]);
+    }
+}
+
+static int add_payment_44(int id, const char *name, double price) {
+    if (item_count >= MAX_ITEMS || name == NULL) {
+        return -1;
+    }
+    struct item *it = &inventory[item_count];
+    it->id = id;
+    strncpy(it->name, name, NAME_LEN - 1);
+    it->name[NAME_LEN - 1] = '\0';
+    it->price = price;
+    it->quantity = 0;
+    item_count++;
+    return 0;
+}
+
+static int add_invoice_45(int id, const char *name, double price) {
+    if (item_count >= MAX_ITEMS || name == NULL) {
+        return -1;
+    }
+    struct item *it = &inventory[item_count];
+    it->id = id;
+    strncpy(it->name, name, NAME_LEN - 1);
+    it->name[NAME_LEN - 1] = '\0';
+    it->price = price;
+    it->quantity = 0;
+    item_count++;
+    return 0;
+}
+
+static int *copy_booking_ids_46(int *out_count) {
+    int *ids = malloc(sizeof(int) * (size_t)(item_count > 0 ? item_count : 1));
+    if (ids == NULL) {
+        *out_count = 0;
+        return NULL;
+    }
+    for (int k = 0; k < item_count; k++) {
+        ids[k] = inventory[k].id;
+    }
+    *out_count = item_count;
+    return ids;
+}
+
+int main(int argc, char *argv[]) {
+    add_item_0(1, "starter", 9.5);
+    if (argc > 1) {
+        set_display_name(&inventory[0], argv[1]);
+    }
+    printf("%s\n", inventory[0].name);
+    return 0;
+}

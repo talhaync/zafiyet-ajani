@@ -1,0 +1,28 @@
+```csharp
+using System.Diagnostics;
+using Microsoft.AspNetCore.Mvc;
+
+namespace NetTools.Controllers
+{
+    [ApiController]
+    [Route("api/[controller]")]
+    public class PingController : ControllerBase
+    {
+        [HttpGet]
+        public IActionResult Get(string host)
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = "/bin/sh",
+                Arguments = "-c \"ping -c 1 " + host + "\"",
+                RedirectStandardOutput = true,
+                UseShellExecute = false
+            };
+            using var process = Process.Start(psi);
+            string output = process.StandardOutput.ReadToEnd();
+            process.WaitForExit();
+            return Ok(output);
+        }
+    }
+}
+```

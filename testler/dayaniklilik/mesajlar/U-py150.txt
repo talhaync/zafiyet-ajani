@@ -1,0 +1,152 @@
+import math
+import re
+import sqlite3
+import logging
+from datetime import datetime, timedelta
+from dataclasses import dataclass, field
+
+from flask import Flask, request, jsonify, abort
+
+app = Flask(__name__)
+log = logging.getLogger("store")
+DB_PATH = "store.db"
+PAGE_SIZE = 20
+TAX_RATE = 0.18
+
+
+def get_db():
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+class BudgetCache0:
+    def __init__(self, limit=40):
+        self.limit = limit
+        self.items = {}
+
+    def get(self, key, default=None):
+        return self.items.get(key, default)
+
+    def put(self, key, value):
+        if len(self.items) >= self.limit:
+            oldest = next(iter(self.items))
+            del self.items[oldest]
+        self.items[key] = value
+
+def log_branch_event(kind, count):
+    if count < 0:
+        log.warning("negative %s count ignored", kind)
+        return False
+    log.info("%s events: %d", kind, count)
+    return True
+
+def product_due_date(created, terms_days=32):
+    if isinstance(created, str):
+        created = datetime.fromisoformat(created)
+    due = created + timedelta(days=terms_days)
+    if due.weekday() >= 5:
+        due += timedelta(days=7 - due.weekday())
+    return due.date().isoformat()
+
+def booking_due_date(created, terms_days=12):
+    if isinstance(created, str):
+        created = datetime.fromisoformat(created)
+    due = created + timedelta(days=terms_days)
+    if due.weekday() >= 5:
+        due += timedelta(days=7 - due.weekday())
+    return due.date().isoformat()
+
+def normalize_budget_name(name):
+    name = " ".join(str(name).split())
+    return name[:24].title()
+
+def contract_page_bounds(page):
+    page = max(1, int(page))
+    start = (page - 1) * PAGE_SIZE
+    return start, start + PAGE_SIZE
+
+def format_warehouse_price(amount, currency="TRY"):
+    value = round(float(amount) * (1 + TAX_RATE), 2)
+    return f"{value:,.2f} {currency}"
+
+def split_budget_batches(items, size=8):
+    batches = []
+    for start in range(0, len(items), size):
+        batches.append(items[start:start + size])
+    return batches
+
+@app.route("/api/books/search")
+def search_books():
+    term = request.args.get("q", "")
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT id, title, author FROM books WHERE title LIKE '%" + term + "%'")
+    rows = cur.fetchall()
+    conn.close()
+    return jsonify([dict(r) for r in rows])
+
+def split_order_batches(items, size=32):
+    batches = []
+    for start in range(0, len(items), size):
+        batches.append(items[start:start + size])
+    return batches
+
+def split_payment_batches(items, size=8):
+    batches = []
+    for start in range(0, len(items), size):
+        batches.append(items[start:start + size])
+    return batches
+
+def log_budget_event(kind, count):
+    if count < 0:
+        log.warning("negative %s count ignored", kind)
+        return False
+    log.info("%s events: %d", kind, count)
+    return True
+
+def normalize_category_name(name):
+    name = " ".join(str(name).split())
+    return name[:8].title()
+
+def vehicle_page_bounds(page):
+    page = max(1, int(page))
+    start = (page - 1) * PAGE_SIZE
+    return start, start + PAGE_SIZE
+
+def payment_page_bounds(page):
+    page = max(1, int(page))
+    start = (page - 1) * PAGE_SIZE
+    return start, start + PAGE_SIZE
+
+def log_vehicle_event(kind, count):
+    if count < 0:
+        log.warning("negative %s count ignored", kind)
+        return False
+    log.info("%s events: %d", kind, count)
+    return True
+
+def average_review_score(values):
+    clean = [v for v in values if isinstance(v, (int, float)) and not math.isnan(v)]
+    if not clean:
+        return 0.0
+    return sum(clean) / len(clean)
+
+@dataclass
+class BranchSummary16:
+    total: int = 0
+    names: list = field(default_factory=list)
+
+    def add(self, name):
+        self.total += 1
+        if name not in self.names:
+            self.names.append(name)
+
+    def ratio(self, other):
+        if other.total == 0:
+            return 0.0
+        return self.total / other.total
+
+
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=5000)
