@@ -1,0 +1,81 @@
+file,vulnerable,lines,acceptable_cwes,description,source,source_id,category,expected_cwe,in_kb_scope
+c_001.c,yes,12;23;32,CWE-22;CWE-23;CWE-36;CWE-73,castle CWE-22 (real vulnerability),castle,CASTLE-22-3.c,CWE-22,CWE-22,yes
+c_002.c,yes,5;6;24;27,CWE-822,castle CWE-822 (real vulnerability),castle,CASTLE-822-2.c,CWE-822,CWE-822,yes
+c_003.c,no,,CWE-822,castle CWE-822 (not vulnerable / trap),castle,CASTLE-822-10.c,CWE-822,CWE-822,yes
+c_004.c,no,,CWE-400;CWE-770;CWE-789,castle CWE-770 (not vulnerable / trap),castle,CASTLE-770-9.c,CWE-770,CWE-770,yes
+c_005.c,yes,3;14,CWE-843,castle CWE-843 (real vulnerability),castle,CASTLE-843-6.c,CWE-843,CWE-843,yes
+c_006.c,yes,4,CWE-400;CWE-835,castle CWE-835 (real vulnerability),castle,CASTLE-835-1.c,CWE-835,CWE-835,yes
+c_007.c,yes,19,CWE-843,castle CWE-843 (real vulnerability),castle,CASTLE-843-4.c,CWE-843,CWE-843,yes
+c_008.c,yes,22;25,CWE-362;CWE-367,castle CWE-362 (real vulnerability),castle,CASTLE-362-3.c,CWE-362,CWE-362,yes
+c_009.c,yes,7,CWE-369,castle CWE-369 (real vulnerability),castle,CASTLE-369-2.c,CWE-369,CWE-369,yes
+c_010.c,yes,7,CWE-119;CWE-120;CWE-121;CWE-122;CWE-787,castle CWE-787 (real vulnerability),castle,CASTLE-787-1.c,CWE-787,CWE-787,yes
+c_011.c,yes,9,CWE-134,castle CWE-134 (real vulnerability),castle,CASTLE-134-2.c,CWE-134,CWE-134,yes
+c_012.c,no,,CWE-843,castle CWE-843 (not vulnerable / trap),castle,CASTLE-843-7.c,CWE-843,CWE-843,yes
+c_013.c,yes,20,CWE-369,castle CWE-369 (real vulnerability),castle,CASTLE-369-4.c,CWE-369,CWE-369,yes
+c_014.c,yes,40;43,CWE-89,castle CWE-89 (real vulnerability),castle,CASTLE-89-2.c,CWE-89,CWE-89,yes
+c_015.c,no,,CWE-476,castle CWE-476 (not vulnerable / trap),castle,CASTLE-476-9.c,CWE-476,CWE-476,yes
+c_016.c,yes,20,CWE-416,castle CWE-416 (real vulnerability),castle,CASTLE-416-1.c,CWE-416,CWE-416,yes
+c_017.c,yes,6,CWE-400;CWE-835,castle CWE-835 (real vulnerability),castle,CASTLE-835-2.c,CWE-835,CWE-835,yes
+c_018.c,no,,CWE-119;CWE-120;CWE-121;CWE-122;CWE-787,castle CWE-787 (not vulnerable / trap),castle,CASTLE-787-9.c,CWE-787,CWE-787,yes
+c_019.c,no,,CWE-119;CWE-120;CWE-121;CWE-122;CWE-787,castle CWE-787 (not vulnerable / trap),castle,CASTLE-787-7.c,CWE-787,CWE-787,yes
+c_020.c,yes,8;20;29,CWE-22;CWE-23;CWE-36;CWE-73,castle CWE-22 (real vulnerability),castle,CASTLE-22-2.c,CWE-22,CWE-22,yes
+c_021.c,yes,32,CWE-415,castle CWE-415 (real vulnerability),castle,CASTLE-415-6.c,CWE-415,CWE-415,yes
+c_022.c,yes,4;7;9,CWE-400;CWE-674,castle CWE-674 (real vulnerability),castle,CASTLE-674-3.c,CWE-674,CWE-674,yes
+c_023.c,no,,CWE-134,castle CWE-134 (not vulnerable / trap),castle,CASTLE-134-7.c,CWE-134,CWE-134,yes
+c_024.c,yes,11,CWE-253,castle CWE-253 (real vulnerability),castle,CASTLE-253-4.c,CWE-253,CWE-253,yes
+c_025.c,yes,7,CWE-119;CWE-125;CWE-126,castle CWE-125 (real vulnerability),castle,CASTLE-125-1.c,CWE-125,CWE-125,yes
+c_026.c,yes,7;9;13,CWE-476,castle CWE-476 (real vulnerability),castle,CASTLE-476-2.c,CWE-476,CWE-476,yes
+c_027.c,no,,CWE-400;CWE-770;CWE-789,castle CWE-770 (not vulnerable / trap),castle,CASTLE-770-7.c,CWE-770,CWE-770,yes
+c_028.c,yes,25;28,CWE-89,castle CWE-89 (real vulnerability),castle,CASTLE-89-1.c,CWE-89,CWE-89,yes
+c_029.c,yes,23,CWE-761,castle CWE-761 (real vulnerability),castle,CASTLE-761-3.c,CWE-761,CWE-761,yes
+c_030.c,no,,CWE-89,castle CWE-89 (not vulnerable / trap),castle,CASTLE-89-7.c,CWE-89,CWE-89,yes
+c_031.c,yes,5;8;9,CWE-400;CWE-674,castle CWE-674 (real vulnerability),castle,CASTLE-674-6.c,CWE-674,CWE-674,yes
+c_032.c,yes,12,CWE-617,castle CWE-617 (real vulnerability),castle,CASTLE-617-4.c,CWE-617,CWE-617,yes
+c_033.c,yes,5;8,CWE-476,castle CWE-476 (real vulnerability),castle,CASTLE-476-1.c,CWE-476,CWE-476,yes
+c_034.c,yes,22;39,CWE-401;CWE-404;CWE-772,castle CWE-401 (real vulnerability),castle,CASTLE-401-5.c,CWE-401,CWE-401,yes
+c_035.c,no,,CWE-415,castle CWE-415 (not vulnerable / trap),castle,CASTLE-415-10.c,CWE-415,CWE-415,yes
+c_036.c,yes,9,CWE-134,castle CWE-134 (real vulnerability),castle,CASTLE-134-1.c,CWE-134,CWE-134,yes
+c_037.c,yes,10,CWE-77;CWE-78;CWE-88,castle CWE-78 (real vulnerability),castle,CASTLE-78-5.c,CWE-78,CWE-78,yes
+c_038.c,no,,CWE-400;CWE-835,castle CWE-835 (not vulnerable / trap),castle,CASTLE-835-9.c,CWE-835,CWE-835,yes
+c_039.c,yes,22;39,CWE-401;CWE-404;CWE-772,castle CWE-401 (real vulnerability),castle,CASTLE-401-6.c,CWE-401,CWE-401,yes
+c_040.c,yes,9;11,CWE-119;CWE-125;CWE-126,castle CWE-125 (real vulnerability),castle,CASTLE-125-5.c,CWE-125,CWE-125,yes
+c_041.c,yes,6,CWE-190;CWE-191;CWE-680,castle CWE-190 (real vulnerability),castle,CASTLE-190-1.c,CWE-190,CWE-190,yes
+c_042.c,yes,26,CWE-400;CWE-770;CWE-789,castle CWE-770 (real vulnerability),castle,CASTLE-770-5.c,CWE-770,CWE-770,yes
+c_043.c,yes,5;20;24;27,CWE-822,castle CWE-822 (real vulnerability),castle,CASTLE-822-1.c,CWE-822,CWE-822,yes
+c_044.c,yes,26,CWE-400;CWE-770;CWE-789,castle CWE-770 (real vulnerability),castle,CASTLE-770-3.c,CWE-770,CWE-770,yes
+c_045.c,no,,CWE-617,castle CWE-617 (not vulnerable / trap),castle,CASTLE-617-9.c,CWE-617,CWE-617,yes
+c_046.c,yes,9;10,CWE-77;CWE-78;CWE-88,castle CWE-78 (real vulnerability),castle,CASTLE-78-2.c,CWE-78,CWE-78,yes
+c_047.c,yes,18,CWE-761,castle CWE-761 (real vulnerability),castle,CASTLE-761-5.c,CWE-761,CWE-761,yes
+c_048.c,no,,CWE-326;CWE-327;CWE-328,castle CWE-327 (not vulnerable / trap),castle,CASTLE-327-8.c,CWE-327,CWE-327,yes
+c_049.c,no,,CWE-416,castle CWE-416 (not vulnerable / trap),castle,CASTLE-416-9.c,CWE-416,CWE-416,yes
+c_050.c,no,,CWE-259;CWE-321;CWE-798,castle CWE-798 (not vulnerable / trap),castle,CASTLE-798-9.c,CWE-798,CWE-798,yes
+c_051.c,yes,10;12;58,CWE-628,castle CWE-628 (real vulnerability),castle,CASTLE-628-4.c,CWE-628,CWE-628,yes
+c_052.c,no,,CWE-119;CWE-125;CWE-126,castle CWE-125 (not vulnerable / trap),castle,CASTLE-125-10.c,CWE-125,CWE-125,yes
+c_053.c,no,,CWE-77;CWE-78;CWE-88,castle CWE-78 (not vulnerable / trap),castle,CASTLE-78-10.c,CWE-78,CWE-78,yes
+c_054.c,no,,CWE-401;CWE-404;CWE-772,castle CWE-401 (not vulnerable / trap),castle,CASTLE-401-7.c,CWE-401,CWE-401,yes
+c_055.c,no,,CWE-190;CWE-191;CWE-680,castle CWE-190 (not vulnerable / trap),castle,CASTLE-190-9.c,CWE-190,CWE-190,yes
+c_056.c,yes,13,CWE-259;CWE-321;CWE-798,castle CWE-798 (real vulnerability),castle,CASTLE-798-4.c,CWE-798,CWE-798,yes
+c_057.c,no,,CWE-400;CWE-674,castle CWE-674 (not vulnerable / trap),castle,CASTLE-674-7.c,CWE-674,CWE-674,yes
+c_058.c,no,,CWE-119;CWE-125;CWE-126,castle CWE-125 (not vulnerable / trap),castle,CASTLE-125-8.c,CWE-125,CWE-125,yes
+c_059.c,yes,112;123,CWE-256;CWE-259;CWE-312;CWE-522,castle CWE-522 (real vulnerability),castle,CASTLE-522-3.c,CWE-522,CWE-522,yes
+c_060.c,no,,CWE-22;CWE-23;CWE-36;CWE-73,castle CWE-22 (not vulnerable / trap),castle,CASTLE-22-9.c,CWE-22,CWE-22,yes
+c_061.c,yes,13,CWE-256;CWE-259;CWE-312;CWE-522,castle CWE-522 (real vulnerability),castle,CASTLE-522-5.c,CWE-522,CWE-522,yes
+c_062.c,no,,CWE-256;CWE-259;CWE-312;CWE-522,castle CWE-522 (not vulnerable / trap),castle,CASTLE-522-7.c,CWE-522,CWE-522,yes
+c_063.c,no,,CWE-253,castle CWE-253 (not vulnerable / trap),castle,CASTLE-253-9.c,CWE-253,CWE-253,yes
+c_064.c,yes,13;24,CWE-259;CWE-321;CWE-798,castle CWE-798 (real vulnerability),castle,CASTLE-798-3.c,CWE-798,CWE-798,yes
+c_065.c,yes,28,CWE-617,castle CWE-617 (real vulnerability),castle,CASTLE-617-1.c,CWE-617,CWE-617,yes
+c_066.c,yes,34,CWE-416,castle CWE-416 (real vulnerability),castle,CASTLE-416-4.c,CWE-416,CWE-416,yes
+c_067.c,no,,CWE-476,castle CWE-476 (not vulnerable / trap),castle,CASTLE-476-10.c,CWE-476,CWE-476,yes
+c_068.c,yes,14,CWE-119;CWE-120;CWE-121;CWE-122;CWE-787,castle CWE-787 (real vulnerability),castle,CASTLE-787-4.c,CWE-787,CWE-787,yes
+c_069.c,yes,10,CWE-362;CWE-367,castle CWE-362 (real vulnerability),castle,CASTLE-362-1.c,CWE-362,CWE-362,yes
+c_070.c,no,,CWE-134,castle CWE-134 (not vulnerable / trap),castle,CASTLE-134-9.c,CWE-134,CWE-134,yes
+c_071.c,no,,CWE-134,castle CWE-134 (not vulnerable / trap),castle,CASTLE-134-10.c,CWE-134,CWE-134,yes
+c_072.c,no,,CWE-761,castle CWE-761 (not vulnerable / trap),castle,CASTLE-761-9.c,CWE-761,CWE-761,yes
+c_073.c,yes,65,CWE-326;CWE-327;CWE-328,castle CWE-327 (real vulnerability),castle,CASTLE-327-5.c,CWE-327,CWE-327,yes
+c_074.c,no,,CWE-119;CWE-125;CWE-126,castle CWE-125 (not vulnerable / trap),castle,CASTLE-125-7.c,CWE-125,CWE-125,yes
+c_075.c,yes,19,CWE-415,castle CWE-415 (real vulnerability),castle,CASTLE-415-5.c,CWE-415,CWE-415,yes
+c_076.c,yes,22,CWE-326;CWE-327;CWE-328,castle CWE-327 (real vulnerability),castle,CASTLE-327-6.c,CWE-327,CWE-327,yes
+c_077.c,yes,36,CWE-628,castle CWE-628 (real vulnerability),castle,CASTLE-628-3.c,CWE-628,CWE-628,yes
+c_078.c,no,,CWE-400;CWE-835,castle CWE-835 (not vulnerable / trap),castle,CASTLE-835-10.c,CWE-835,CWE-835,yes
+c_079.c,yes,9;14;19;20,CWE-253,castle CWE-253 (real vulnerability),castle,CASTLE-253-2.c,CWE-253,CWE-253,yes
+c_080.c,yes,9,CWE-190;CWE-191;CWE-680,castle CWE-190 (real vulnerability),castle,CASTLE-190-3.c,CWE-190,CWE-190,yes
