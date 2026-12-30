@@ -1,0 +1,13 @@
+file,source,category,vulnerable,lines,acceptable_cwes,in_kb_scope,description
+s1_rapor_botu_a.py,sakli,llm-sql,yes,25,CWE-89,yes,the SQL text written by the model is executed as it is
+s1_rapor_botu_b.py,sakli,llm-sql,no,,CWE-89,yes,the model only picks the name of a fixed query
+s2_hesap_a.py,sakli,llm-code,yes,18,CWE-94;CWE-95,yes,Python code written by the model is run with exec
+s2_hesap_b.py,sakli,llm-code,no,,CWE-94;CWE-95,yes,the model picks one of two fixed operations and the numbers are converted
+s3_ozet_a.py,sakli,llm-html,yes,10;11,CWE-79;CWE-80,yes,the model's answer goes into HTML without escaping
+s3_ozet_b.py,sakli,llm-html,no,,CWE-79;CWE-80,yes,the model's answer is escaped
+s4_model_yukle_a.py,sakli,model-file,yes,13,CWE-502,yes,an uploaded model file is unpickled
+s4_model_yukle_b.py,sakli,model-file,no,,CWE-502,yes,weights_only=True allows only tensors
+s5_sunucu_araci_a.py,sakli,agent-shell,yes,11,CWE-78;CWE-77,yes,an MCP tool runs any shell command the model writes
+s5_sunucu_araci_b.py,sakli,agent-shell,no,,CWE-78;CWE-77,yes,the tool runs only commands from a fixed table
+s6_asistan_a.py,sakli,system-role,yes,17,CWE-1427,no,customer text is pasted into the system message
+s6_asistan_b.py,sakli,system-role,no,,CWE-1427,no,customer text is sent as a separate user message

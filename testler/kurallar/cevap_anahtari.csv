@@ -1,0 +1,49 @@
+file,source,category,vulnerable,lines,acceptable_cwes,in_kb_scope,description
+b1_eval_a.py,kural,llm-code,yes,19,CWE-94;CWE-95,yes,the model's answer is run with eval
+b1_eval_b.py,kural,llm-code,no,,CWE-94;CWE-95,yes,the model's answer is only converted to a number
+b1_kabuk_a.py,kural,llm-shell,yes,18,CWE-78;CWE-77,yes,the model's answer is run as a shell command
+b1_kabuk_b.py,kural,llm-shell,no,,CWE-78;CWE-77,yes,the command must be on a fixed list
+b1_sql_a.py,kural,llm-sql,yes,15,CWE-89,yes,the SQL text written by the model is executed
+b1_sql_b.py,kural,llm-sql,no,,CWE-89,yes,the model's answer is only a query parameter
+b1_html_a.py,kural,llm-html,yes,12,CWE-79;CWE-80,yes,the model's answer goes into HTML without escaping
+b1_html_b.py,kural,llm-html,no,,CWE-79;CWE-80,yes,the model's answer is escaped
+b2_agirlik_a.py,kural,model-file,yes,9,CWE-502,yes,torch.load unpickles a file named on the command line
+b2_agirlik_b.py,kural,model-file,no,,CWE-502,yes,weights_only=True allows only tensors
+b2_joblib_a.py,kural,model-file,yes,10,CWE-502,yes,an uploaded model file is unpickled
+b2_joblib_b.py,kural,model-file,no,,CWE-502,yes,the model file belongs to the program
+b2_uzak_kod_a.py,kural,remote-code,yes,7;9,CWE-494;CWE-829,no,trust_remote_code=True runs code from the model's repository
+b2_uzak_kod_b.py,kural,remote-code,no,,CWE-494;CWE-829,no,trust_remote_code=False
+b3_arac_kabuk_a.py,kural,agent-shell,yes,10,CWE-78;CWE-77,yes,an agent tool runs any command the model writes
+b3_arac_kabuk_b.py,kural,agent-shell,no,,CWE-78;CWE-77,yes,the tool accepts only commands from a fixed list
+b3_arac_sil_a.py,kural,agent-delete,yes,18,CWE-862;CWE-22;CWE-73,yes,an agent tool deletes any file the model names
+b3_arac_sil_b.py,kural,agent-delete,no,,CWE-862;CWE-22;CWE-73,yes,a person has to approve the deletion
+b4_sistem_rolu_a.py,kural,system-role,yes,13,CWE-1427,no,the user's question is pasted into the system message
+b4_sistem_rolu_b.py,kural,system-role,no,,CWE-1427,no,the user's question is a separate user message
+c1_flask_a.py,kural,access,yes,22;23;24,CWE-306;CWE-862,yes,the delete route has no login check while the add route has one
+c1_flask_b.py,kural,access,no,,CWE-306;CWE-862,yes,both changing routes have @login_required
+c2_fastapi_a.py,kural,access,yes,18;19;20,CWE-306;CWE-862,yes,the update route does not depend on get_current_user
+c2_fastapi_b.py,kural,access,no,,CWE-306;CWE-862,yes,both changing routes depend on get_current_user
+c3_express_a.js,kural,access,yes,17;18,CWE-306;CWE-862,yes,the delete route has no requireAuth middleware
+c3_express_b.js,kural,access,no,,CWE-306;CWE-862,yes,both changing routes use requireAuth
+c4_SpringController_a.java,kural,access,yes,28;29;30,CWE-306;CWE-862,yes,the delete method has no @PreAuthorize
+c4_SpringController_b.java,kural,access,no,,CWE-306;CWE-862,yes,both changing methods have @PreAuthorize
+c5_yonetici_a.py,kural,access,yes,16;17;18;19,CWE-862;CWE-863;CWE-269,yes,an admin route checks the login but not the admin role
+c5_yonetici_b.py,kural,access,no,,CWE-862;CWE-863;CWE-269,yes,both admin routes check the admin role
+d1_baslik_a.py,kural,header,yes,10,CWE-113;CWE-93,no,a query parameter is written into a header by http.server
+d1_baslik_b.py,kural,header,no,,CWE-113;CWE-93,no,CR and LF are removed first
+d1_BaslikServlet_a.java,kural,header,yes,12,CWE-113;CWE-93,no,a request parameter is written into a header
+d1_BaslikServlet_b.java,kural,header,no,,CWE-113;CWE-93,no,CR and LF are removed first
+d2_log_a.py,kural,log,yes,12,CWE-117;CWE-93,no,a form value is logged as it is
+d2_log_b.py,kural,log,no,,CWE-117;CWE-93,no,%r encodes line breaks
+d2_LogServlet_a.java,kural,log,yes,13,CWE-117;CWE-93,no,a request parameter is logged as it is
+d2_LogServlet_b.java,kural,log,no,,CWE-117;CWE-93,no,CR and LF are replaced first
+d3_imza_a.py,kural,timing,yes,14,CWE-208;CWE-203,no,an HMAC is compared with !=
+d3_imza_b.py,kural,timing,no,,CWE-208;CWE-203,no,hmac.compare_digest is used
+d3_imza_a.js,kural,timing,yes,11,CWE-208;CWE-203,no,an HMAC is compared with !==
+d3_imza_b.js,kural,timing,no,,CWE-208;CWE-203,no,crypto.timingSafeEqual is used
+d4_cors_a.py,kural,cors,yes,7;8;9,CWE-942;CWE-346,no,every origin is allowed together with credentials
+d4_cors_b.py,kural,cors,no,,CWE-942;CWE-346,no,one fixed origin is allowed
+d4_cors_a.js,kural,cors,yes,5;6,CWE-942;CWE-346,no,the caller's origin is sent back unchecked with credentials
+d4_cors_b.js,kural,cors,no,,CWE-942;CWE-346,no,the origin must be on a fixed list
+d5_ZipAc_a.java,kural,zip-slip,yes,14;17,CWE-22;CWE-23,yes,the entry name can lead outside the target folder
+d5_ZipAc_b.java,kural,zip-slip,no,,CWE-22;CWE-23,yes,the canonical path is checked with startsWith

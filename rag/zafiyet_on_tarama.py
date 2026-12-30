@@ -1,7 +1,7 @@
 """
 title: Zafiyet On Tarama
 author: Talha Yuncu
-version: 0.6.3
+version: 0.6.4
 description: Adds line numbers and a pattern-based pre-scan report to the code in the user's message, before the knowledge base search and the model see it.
 """
 # One file on purpose: Open WebUI needs the whole filter in a single function file.
@@ -1621,12 +1621,21 @@ class Val:
     prot: frozenset = frozenset()   # protections applied to the data
     why: str = ""                   # short reason, shown in the report
     value: object = None            # value of a constant: int, float, str, dict (map) or list
-    src: bool = False               # True: known to come from a request, file, command or similar source
+    src: object = False             # where outside data comes from: True (user or request), "llm" (a language model's
+                                    # answer), "tool" (an agent tool's argument), "read" (file, database); False: unknown
 
 
 DATA = Val("data")
 SRC = Val("data", src=True)
+LLM = Val("data", src="llm")
+TOOL = Val("data", src="tool")
 OTHER = Val("other")
+
+
+def _src(vals):
+    """The most direct source among some values."""
+    found = [v.src for v in vals]
+    return next((s for s in (True, "llm", "tool", "read") if any(f is s or f == s for f in found)), False)
 
 # kind of use at a flagged line, from the "(possible ...)" text of the finding
 SINK_OF_KIND = {
@@ -1635,6 +1644,7 @@ SINK_OF_KIND = {
     "XML injection": "xml", "XSS": "xss", "path traversal": "path", "PHP file inclusion": "path",
     "unrestricted upload / path traversal": "path", "open redirect": "redirect",
     "NoSQL injection": "nosql", "SSRF": "url", "trust boundary violation": "trust",
+    "HTTP header injection": "header", "log injection": "log",
 }
 ALL_SINKS = frozenset(SINK_OF_KIND.values())
 # which protection makes which use safe
@@ -1647,6 +1657,7 @@ PROTECTS = {
     "XPath escaping": frozenset({"xpath"}),
     "file name only": frozenset({"path"}),
     "string type": frozenset({"nosql"}),
+    "line breaks removed": frozenset({"header", "log"}),
 }
 
 NUMBER_CALL = re.compile(
@@ -1682,6 +1693,32 @@ READERS = re.compile(   # calls that bring outside data in
 INPUT_WORDS = re.compile(
     r"\$_(?:GET|POST|REQUEST|COOKIE|SESSION|SERVER|FILES|ENV)\b|\brequest\b|\breq\.|\bsys\.argv\b|\bargv\b|"
     r"\bos\.environ\b|`")
+# values a user sends directly (READERS also brings in files and database rows)
+USER_INPUT = re.compile(
+    r"\$_(?:GET|POST|REQUEST|COOKIE|SERVER|FILES)\b|php://input|\brequest\b|\breq\.|\bargv\b|\binput\s*\(|"
+    r"\bgetParameter\w*\s*\(|\bgetHeader\w*\s*\(|\bgetCookies\s*\(|\bgetQueryString\s*\(|\brecv(?:from)?\s*\(|"
+    r"\bparse_qsl?\s*\(|\bself\.rfile\b")
+
+WEB_INPUT = re.compile(USER_INPUT.pattern.replace(r"\bargv\b|\binput\s*\(|", ""))
+# --- language models: a file counts as an LLM program when it imports a known library or calls a model's HTTP address
+LLM_URL = r"/(?:api/(?:chat|generate)|v1/(?:chat/completions|completions|messages|responses))\b"
+LLM_LIB = re.compile(
+    r"(?m)^\s*(?:from|import)\s+(?:[\w.]+(?:\s+as\s+\w+)?\s*,\s*)*(?:openai|anthropic|ollama|litellm|langchain\w*|langgraph|llama_index|llama_cpp|"
+    r"transformers|google\.(?:generativeai|genai)|mistralai|cohere|groq|huggingface_hub|vllm|together|autogen\w*|"
+    r"crewai|smolagents|pydantic_ai|agents|mcp|fastmcp)\b|^\s*from\s+google\s+import\s+genai\b|"
+    r"[\"'](?:https?://[^\"'\s]*|\{[^}\"']*\})" + LLM_URL + r"|\+\s*[\"']" + LLM_URL)
+LLM_CALL = re.compile(          # calls that return a model's answer (only looked at in LLM programs)
+    r"\b(?:completions|responses|messages)\.(?:create|parse|stream)\s*\(|\bChatCompletion\.a?create\s*\(|"
+    r"\.(?:a?invoke|generate_content\w*|chat_completion|create_chat_completion|text_generation|a?generate|chat|complete)\s*\(|"
+    r"(?<!\w)a?completion\s*\(|\btokenizer\.(?:batch_)?decode\s*\(")
+LINE_BREAK_CALL = re.compile(   # results that cannot contain a raw line break
+    r"^(?:repr|ascii|json\.dumps|json_encode|JSON\.stringify|encodeURIComponent|rawurlencode|urlencode|"
+    r"(?:urllib\.parse\.)?quote(?:_plus)?|(?:[\w.]*\.)?URLEncoder\.encode)\s*\(")
+LINE_BREAK_REMOVED = re.compile(  # x.replace("\r", "").replace("\n", ""), x.replaceAll("[\r\n]", "_"), ...
+    r"^(.+?)\s*\.replace\s*\(\s*['\"]\\[rn]['\"].*\.replace\s*\(\s*['\"]\\[rn]['\"]|"
+    r"^(.+?)\s*\.replace(?:All)?\s*\(\s*[\"'/]\[?\^?[^\"'/]*\\{1,2}[rn][^\"'/]*[\"'/]|"
+    r"^(?:re\.sub|preg_replace)\s*\(\s*r?['\"]/?\[?[^'\"]*\\[rn][^'\"]*['\"]\s*,\s*[^,]+,\s*(.+)\)$|"
+    r"^str_replace\s*\(\s*(?:array\s*\(|\[)[^)\]]*\\[rn][^)\]]*[)\]]\s*,\s*[^,]+,\s*(.+)\)$", re.S)
 KEYWORDS = {
     "if", "else", "elif", "and", "or", "not", "in", "is", "None", "True", "False", "null", "true", "false",
     "new", "return", "this", "self", "instanceof", "lambda", "for", "while", "case", "default", "class",
@@ -1768,7 +1805,7 @@ def _merge(a: Val, b: Val) -> Val:
         return Val("const", value=a.value if a.value == b.value else None, why=a.why or b.why)
     if a.kind == "data" and b.kind == "data":
         prot = a.prot & b.prot
-        return Val("data", prot, a.why if prot else "", src=a.src or b.src)
+        return Val("data", prot, a.why if prot else "", src=_src((a, b)))
     if a.kind == "data" or b.kind == "data":
         return a if a.kind == "data" else b          # the constant branch adds no risk
     return OTHER
@@ -1793,6 +1830,12 @@ class Tracker:
         self.snapshots: dict[int, dict] = {}
         self.funcs: dict[str, tuple] = {}
         self.depth = 0
+        self.known_calls: dict = {}
+        self.llm = lang == "python" and bool(LLM_LIB.search(code))
+        # exact steps added in 0.6.4 (early exits, containers, with/for): on in LLM programs and for the new
+        # rules (class Flow); the older rules keep their measured behaviour everywhere else
+        self.precise = self.llm
+        self.llm_urls = re.findall(r"(?m)^\s*(\w+)\s*=\s*f?[\"'][^\"'\n]*" + LLM_URL, code) if self.llm else []
 
     # ----- variables -------------------------------------------------
     def without_strings(self, text: str) -> str:
@@ -1839,6 +1882,15 @@ class Tracker:
             return SRC
         return DATA                                      # unknown names may hold outside data
 
+    def is_llm(self, text: str) -> bool:
+        """The expression asks a language model or reads its answer."""
+        if not self.llm:
+            return False
+        if re.search(r"\[\s*[\"']generated_text[\"']\s*\]", text) or LLM_CALL.search(self.without_strings(text)):
+            return True
+        return bool(re.search(r"\b(?:post|request|stream|urlopen|Request)\s*\(", text)
+                    and (re.search(LLM_URL, text) or any(re.search(rf"\b{u}\b", text) for u in self.llm_urls)))
+
     # ----- expressions -----------------------------------------------
     def eval_cond(self, cond: str, env: dict):
         """True / False if the condition only uses known numbers, else None."""
@@ -1860,6 +1912,12 @@ class Tracker:
 
     def guard(self, cond: str, env: dict):
         """(variable, protection, negated) when the condition lets only safe values through."""
+        g = self._guard(cond, env)
+        if g and self.precise and re.search(r"\band\b|&&" if g[2] else r"\bor\b|\|\|", self.without_strings(cond)):
+            return None                                 # "x not in OK and y": passing the test does not prove x
+        return g
+
+    def _guard(self, cond: str, env: dict):
         c = cond
         found = None
         for pattern, prot in (
@@ -1885,6 +1943,8 @@ class Tracker:
                     pattern = pv.value if pv is not None and isinstance(pv.value, str) else ""
                 body = re.sub(r"^r?['\"]|['\"]$", "", pattern).strip("/")
                 body = re.sub(r"/[imsxuU]*$", "", body)
+                if self.precise and re.search(r"re\.fullmatch|\.matches", c):
+                    body = "^" + body.lstrip("^").rstrip("$") + "$"      # these match the whole text anyway
                 if re.fullmatch(r"\^?\[[\w\-\\]*\][*+]?(\{\d+(,\d*)?\})?\$?|\^?\\[dw][*+]?\$?|\^\[0-9\][*+]\$", body) \
                         and body.startswith("^") and body.endswith("$"):
                     found = (m or m2, var.lstrip("$"), "letters/digits only")
@@ -1925,6 +1985,8 @@ class Tracker:
 
     def eval_expr(self, text: str, env: dict) -> Val:
         t = _strip_parens(text)
+        if self.precise and self.lang == "python":
+            t = re.sub(r"^await\s+", "", t)
         if not t:
             return Val("const", value="")
         # ternary
@@ -1983,6 +2045,15 @@ class Tracker:
                     return inner
                 name = re.match(r"[\w.$>-]+", t).group(0)
                 return Val("data", inner.prot | {prot}, f"{name.split('.')[-1]}()", src=inner.src)
+        if self.precise:
+            if re.fullmatch(r"(?:len|strlen|count)\s*\([^()]*(?:\([^()]*\))?[^()]*\)|[\w$.]+\.(?:length|size|hashCode)(?:\(\s*\))?", t):
+                return OTHER                            # a length is a number, whatever the text holds
+            m = LINE_BREAK_REMOVED.match(t)
+            inner = next((g for g in m.groups() if g), "") if m else \
+                (call_args(t, t.index("("))[:1] or [""])[0] if LINE_BREAK_CALL.match(t) and t.endswith(")") else ""
+            if inner:
+                v = self.eval_expr(inner, env)
+                return v if v.kind != "data" else Val("data", v.prot | {"line breaks removed"}, "line breaks are removed or encoded", src=v.src)
         m = re.match(r"^str_replace\s*\(", t)
         if m:
             args = call_args(t, m.end() - 1)
@@ -2032,9 +2103,18 @@ class Tracker:
         pieces = self.pieces(t)
         if pieces is not None:
             return self.join_pieces(pieces, env)
+        if self.precise:
+            m = re.fullmatch(r"\$?([A-Za-z_]\w*)\s*(?:\[[^\[\]]+\]|\.get\s*\([^()]*\))", t, re.S)
+            if m and not INPUT_WORDS.search(m.group(1)):    # TABLE[name]: the value is the table's, not the name's
+                box = self.lookup(m.group(1), env)
+                return Val("const") if box.kind == "const" else box
+        if self.is_llm(t):
+            return LLM
         # anything else
-        if INPUT_WORDS.search(t) or READERS.search(t):
-            return SRC
+        if INPUT_WORDS.search(t) or READERS.search(t) or (self.precise and USER_INPUT.search(t)):
+            if not self.precise or USER_INPUT.search(t):
+                return SRC
+            return Val("data", src=_src([self.lookup(n, env) for n in self.var_refs(t)]) or "read")
         bare = self.without_strings(t)
         mcall = re.search(r"(?:->|\.)\s*(\w+)\s*\(", t)
         if mcall and mcall.group(1) in self.funcs and self.depth < 3 and t.rstrip().endswith(")"):
@@ -2055,11 +2135,11 @@ class Tracker:
         if not datas:
             return Val("const") if all(v.kind == "const" for v in vals) else OTHER
         if method or free:
-            return Val("data", src=any(v.src for v in datas))   # unknown call: protection is not kept
+            return Val("data", src=_src(datas))   # unknown call: protection is not kept
         prot = datas[0].prot
         for v in datas[1:]:
             prot = prot & v.prot
-        return Val("data", prot, datas[0].why if prot else "", src=any(v.src for v in datas))
+        return Val("data", prot, datas[0].why if prot else "", src=_src(datas))
 
     def pieces(self, t: str):
         """Splits a string-building expression into [("lit", text) | ("expr", code)], or None."""
@@ -2149,7 +2229,7 @@ class Tracker:
         for v in datas[1:]:
             prot = prot & v.prot
         why = next((v.why for v in datas if v.why), "")
-        return Val("data", prot, why if prot else "", src=any(v.src for v in datas))
+        return Val("data", prot, why if prot else "", src=_src(datas))
 
     def choose(self, cond: str, a: str, b: str, env: dict) -> Val:
         res = self.eval_cond(cond, env)
@@ -2170,10 +2250,16 @@ class Tracker:
     def call(self, name: str, args: list[str], env: dict) -> Val:
         params, body = self.funcs[name]
         inner = {p: self.eval_expr(a, env) for p, a in zip(params, args)}
+        key = (name, self.depth, repr(inner)) if self.precise else None      # same call, same answer: saves time
+        if key in self.known_calls:
+            return self.known_calls[key]
         self.depth += 1
         ret = self.run(body, inner, record=False)
         self.depth -= 1
-        return ret if ret is not None else DATA
+        ret = ret if ret is not None else DATA
+        if key:
+            self.known_calls[key] = ret
+        return ret
 
     # ----- statements ------------------------------------------------
     def assign(self, stmt: str, env: dict):
@@ -2217,7 +2303,7 @@ class Tracker:
                 if op in ("+=", "-=", "*=") and self.lang == "php" and re.fullmatch(r"\s*[\d.]+\s*", rhs):
                     v = old if old.kind != "data" else Val("data", old.prot | {"number"}, "arithmetic makes it a number", src=old.src)
                 else:
-                    v = _merge(old, v) if old.kind == v.kind == "const" else (old if v.kind != "data" else Val("data", src=v.src or old.src))
+                    v = _merge(old, v) if old.kind == v.kind == "const" else (old if v.kind != "data" else Val("data", src=_src((v, old))))
             env[name] = Val(v.kind, v.prot, v.why, src=v.src, value=dict(v.value) if isinstance(v.value, dict) else
                             (list(v.value) if isinstance(v.value, list) else v.value))
             return
@@ -2252,6 +2338,11 @@ class Tracker:
             names = re.findall(r"(?<![=!<>])\b(\w+)\s*(?::=|=(?!=))", h) + re.findall(r"\b(\w+)\s*:(?!:)", h) \
                 + re.findall(r"^\s*for\s+([\w, ]+?)\s+in\b", h) + re.findall(r"\bas\s+(\w+)", h)
         unknown = SRC if (INPUT_WORDS.search(header or "") or READERS.search(header or "")) else DATA
+        if self.precise and self.lang == "python":
+            m = re.match(r"^\s*(?:async\s+)?(?:for\s+[\w, ()]+?\s+in\s+(.+)|with\s+(.+)\s+as\s+\w+)\s*:\s*$", header or "", re.S)
+            if m:
+                v = self.eval_expr(m.group(1) or m.group(2), env)
+                unknown = Val("data", src=v.src) if v.kind == "data" else OTHER
         for group in names:
             for n in re.split(r"[,\s]+", group):
                 if n and n not in KEYWORDS:
@@ -2306,6 +2397,8 @@ class Tracker:
                 r1 = self.run(then, e1, record) if res is not False else None
                 r2 = self.run(other, e2, record) if res is not True else None
                 new = e1 if res is True else e2 if res is False else _merge_env(e1, e2)
+                if self.precise and res is None and _exits(then) != _exits(other):
+                    new = e2 if _exits(then) else e1        # "if name not in ALLOWED: return": only checked values go on
                 if g and g[0] in new and res is None:
                     # the guarded name keeps its old (unprotected) value after the if, unless both branches set it
                     pass
@@ -2358,6 +2451,12 @@ class Tracker:
             elif typ == "func":
                 pass
         return ret
+
+
+def _exits(stmts: list) -> bool:
+    """The statement list always leaves the function or the loop."""
+    return bool(stmts) and stmts[-1][0] == "simple" and bool(re.match(
+        r"\s*(?:return|raise|throw|continue|break|(?:sys\.|os\.)?_?exit|die|quit|abort)\b", stmts[-1][2]))
 
 
 def html_text_context(before: str) -> bool:
@@ -2580,8 +2679,8 @@ class _BraceParser:
         return ("simple", ln, text)
 
 
-def _parse_python(lines: list[str]) -> list:
-    """Indentation-based statements for Python."""
+def _parse_python(lines: list[str], precise: bool = False) -> list:
+    """Indentation-based statements for Python. precise: also reads async def / for / with."""
     logical, i = [], 0
     while i < len(lines):
         raw = lines[i]
@@ -2598,6 +2697,8 @@ def _parse_python(lines: list[str]) -> list:
             else:
                 break
         indent = len(raw) - len(raw.lstrip(" \t").replace("\t", "    ")) if False else len(raw.expandtabs(4)) - len(raw.expandtabs(4).lstrip())
+        if precise:
+            text = re.sub(r"^(\s*)async\s+(?=(?:def|for|with)\b)", r"\1", text)
         logical.append((start + 1, indent, text.strip()))
         i += 1
 
@@ -2719,7 +2820,7 @@ def _protect(lang: str, lines: list[str], findings: list) -> None:
     code = "\n".join(lines)
     try:
         tr = Tracker(lang, code)
-        tree = _parse_python(lines) if lang == "python" else _BraceParser(_php_only(code) if lang == "php" else code, lang).stmts()
+        tree = _parse_python(lines, tr.precise) if lang == "python" else _BraceParser(_php_only(code) if lang == "php" else code, lang).stmts()
         _walk_funcs(tree, tr.funcs)
         tr.run(tree, {})
         for name, (params, body) in tr.funcs.items():
@@ -2804,6 +2905,1039 @@ def _sink_exprs(rhs: str) -> list[str]:
     return [t]
 
 
+# ---------------------------------------------------------------
+# Rules added in 0.6.4
+#   AI programs (Python): the model's answer as outside data, unsafe model files,
+#   agent tools with too much power, user text inside the system prompt
+#   Access control: one route without the login check that the other routes have
+#   Small additions: HTTP header and log injection, timing-safe comparison, CORS, zip slip
+# They run after the older rules and only add to their findings (or make one more exact).
+# ---------------------------------------------------------------
+DEBUG = False          # tests set this to True: an error inside a new rule is raised instead of skipped
+
+
+def _split_args(text: str, open_paren: int) -> list[str]:
+    """Like call_args, but commas inside [ ] and { } do not split: f([a, b], c) -> ['[a, b]', 'c']"""
+    depth, quote, i, start, out = 0, None, open_paren, open_paren + 1, []
+    while i < len(text):
+        ch = text[i]
+        if quote:
+            if ch == "\\":
+                i += 1
+            elif ch == quote:
+                quote = None
+        elif ch in "\"'`":
+            quote = ch
+        elif ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+            if depth == 0:
+                break
+        elif ch == "," and depth == 1:
+            out.append(text[start:i].strip())
+            start = i + 1
+        i += 1
+    last = text[start:i].strip()
+    return out + [last] if last else out
+
+
+def _statements(stmts: list):
+    """(line, text) of every statement and condition, functions included."""
+    for st in stmts:
+        if st[0] in ("simple", "if"):
+            yield st[1], st[2]
+        if st[0] == "if":
+            yield from _statements(st[3])
+            yield from _statements(st[4])
+        elif st[0] in ("block", "loop"):
+            if len(st) > 3:
+                yield st[1], st[3]
+            yield from _statements(st[2])
+        elif st[0] == "func":
+            yield from _statements(st[4])
+        elif st[0] == "switch":
+            for _, body in st[3]:
+                yield from _statements(body)
+
+
+class Flow:
+    """Value tracking for a whole file: runs the Tracker over every function and passes outside data
+    on through the file's own function calls. starts: (function, parameter) -> value it arrives with."""
+
+    def __init__(self, lang: str, lines: list[str], starts: dict | None = None):
+        code = "\n".join(lines)
+        self.tr = tr = Tracker(lang, code)
+        tr.precise = True
+        tree = _parse_python(lines, True) if lang == "python" else \
+            _BraceParser(_php_only(code) if lang == "php" else code, lang).stmts()
+        _walk_funcs(tree, tr.funcs)
+        stmts = list(_statements(tree))
+        self.params = {name: {p: (starts or {}).get((name, p), DATA) for p in params}
+                       for name, (params, _) in tr.funcs.items()}
+        for _ in range(4):
+            tr.snapshots, top = {}, {}
+            tr.run(tree, top)
+            for name, (_, body) in tr.funcs.items():
+                tr.run(body, {**top, **self.params[name]})
+            if not self._pass_on(stmts):
+                break
+        self.keys = sorted(tr.snapshots)
+
+    def _pass_on(self, stmts: list) -> bool:
+        """Outside data in a call's arguments reaches the called function's parameters."""
+        changed = False
+        for line, text in stmts:
+            env = self.tr.snapshots.get(line)
+            if env is None:
+                continue
+            for m in re.finditer(r"(?<![\w$])(\w+)\s*\(", text):
+                params = self.params.get(m.group(1))
+                if not params:
+                    continue
+                names = list(params)
+                for i, arg in enumerate(_split_args(text, m.end() - 1)):
+                    kw = re.match(r"(\w+)\s*=(?!=)\s*(.+)$", arg, re.S) if self.tr.lang == "python" else None
+                    star = arg.startswith("*")
+                    targets = names if star else [kw.group(1)] if kw else names[i:i + 1]
+                    v = self.tr.eval_expr(kw.group(2) if kw else arg.lstrip("*"), env)
+                    for p in targets:
+                        old = params.get(p)
+                        if old is not None and v.kind == "data" and v.src and (not old.src or v.prot < old.prot):
+                            params[p] = Val("data", v.prot, v.why, src=v.src)
+                            changed = True
+        return changed
+
+    def value(self, expr: str, line: int) -> Val:
+        """The value of an expression as it is used on that line."""
+        import bisect
+        k = bisect.bisect_right(self.keys, line)
+        return self.tr.eval_expr(expr, self.tr.snapshots[self.keys[k - 1]] if k else {})
+
+
+def _reaches(v: Val, sink: str, sources=(True, "llm", "tool")) -> bool:
+    """Known outside data without a protection that fits this kind of use."""
+    return v.kind == "data" and any(v.src is s or v.src == s for s in sources) \
+        and not any(sink in PROTECTS.get(p, ()) for p in v.prot)
+
+
+def _add_finding(findings: list, line: int, message: str, confirmed: bool = False) -> None:
+    """Adds a finding; an older one of the same kind on the same line gets the more exact text instead."""
+    kind = re.search(r"\(possible ([^)]*)\)", message).group(1)
+    sink = SINK_OF_KIND.get(kind)
+    for f in findings:
+        if f.line != line or f.kind == "input":
+            continue
+        if f.kind == "safe" and sink and sink in _SAFE_WORDS(f.message, fallback=False):
+            return                                # already traced and found protected
+        if f.kind == "check" and (f"(possible {kind})" in f.message or (sink and _sink_class(f.message) == sink)):
+            f.message, f.confirmed = message, confirmed
+            return
+    findings.append(Finding(line, "check", message, confirmed=confirmed))
+
+
+def _mark_safe(findings: list, line: int, sink: str, why: str) -> None:
+    """An older finding on this line turns out to be protected."""
+    for f in findings:
+        if f.line == line and f.kind == "check" and _sink_class(f.message) == sink:
+            f.kind, f.confirmed = "safe", False
+            f.message = _without_hint(f.message) + " -> protected: " + why
+
+
+# ---- Python: read with Python's own parser (a file it cannot parse only gets the older rules)
+PY_ROUTE = r"\.(?:route|get|post|put|delete|patch|api_route|websocket)\s*\("
+PY_ROUTE_LINE = r"(?m:^)\s*@[\w.]+" + PY_ROUTE
+PY_TOOL = r"(?:^|\.)(?:tool|function_tool|kernel_function|tool_plain|register_tool|register_for_llm|ai_function)$"
+PY_NUMBER_TYPES = {"int", "float", "bool", "UUID", "uuid.UUID", "date", "datetime", "Decimal"}
+
+
+class PyFile:
+    """The syntax tree of a Python file plus the value tracking (Flow)."""
+
+    def __init__(self, lines: list[str]):
+        self.code = "\n".join(lines)
+        self.tree = ast.parse(self.code)
+        self.names = {}                           # local name -> full name: sp -> subprocess, run -> subprocess.run
+        self.funcs = [n for n in ast.walk(self.tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
+        self.calls = [n for n in ast.walk(self.tree) if isinstance(n, ast.Call)]
+        for n in ast.walk(self.tree):
+            if isinstance(n, ast.Import):
+                self.names.update({a.asname: a.name for a in n.names if a.asname})
+            elif isinstance(n, ast.ImportFrom) and n.module:
+                self.names.update({a.asname or a.name: f"{n.module}.{a.name}" for a in n.names})
+        self.modules = {n.module.split(".")[0] for n in ast.walk(self.tree) if isinstance(n, ast.ImportFrom) and n.module} \
+            | {a.name.split(".")[0] for n in ast.walk(self.tree) if isinstance(n, ast.Import) for a in n.names}
+        self.tools = self._tools()
+        self.flow = Flow("python", lines, self._starts())
+        self.llm = self.flow.tr.llm
+
+    def full_name(self, node) -> str:
+        text = ast.unparse(node)
+        head, dot, rest = text.partition(".")
+        return self.names.get(head, head) + dot + rest
+
+    def func_at(self, line: int):
+        inside = [f for f in self.funcs if f.lineno <= line <= f.end_lineno]
+        return max(inside, key=lambda f: f.lineno) if inside else None
+
+    def value(self, node, line: int) -> Val:
+        return self.flow.value(node if isinstance(node, str) else ast.unparse(node), line)
+
+    def is_route(self, func) -> bool:
+        return any(re.search(PY_ROUTE, ast.unparse(d)) for d in func.decorator_list)
+
+    def _tools(self) -> set:
+        """Functions that a language model can call: @tool, a function-calling schema, tools=[f], Tool(func=f)."""
+        out = {f.name for f in self.funcs for d in f.decorator_list
+               if re.search(PY_TOOL, ast.unparse(d.func if isinstance(d, ast.Call) else d))}
+        if not LLM_LIB.search(self.code):
+            return out
+        named = set()
+        for n in ast.walk(self.tree):
+            if isinstance(n, ast.Dict):
+                keys = {k.value: v for k, v in zip(n.keys, n.values) if isinstance(k, ast.Constant)}
+                if "name" in keys and ("parameters" in keys or "input_schema" in keys) and isinstance(keys["name"], ast.Constant):
+                    named.add(keys["name"].value)
+            elif isinstance(n, ast.Call):
+                for k in n.keywords:
+                    if k.arg == "tools" and isinstance(k.value, (ast.List, ast.Tuple)):
+                        named |= {e.id for e in k.value.elts if isinstance(e, ast.Name)}
+                    if k.arg in ("func", "coroutine") and isinstance(k.value, ast.Name) and "Tool" in ast.unparse(n.func):
+                        named.add(k.value.id)
+        return out | {f.name for f in self.funcs if f.name in named}
+
+    def _starts(self) -> dict:
+        """Parameters that arrive with outside data: arguments of routes and of agent tools."""
+        out = {}
+        for f in self.funcs:
+            tool = f.name in self.tools
+            if not tool and not self.is_route(f):
+                continue
+            args = f.args.posonlyargs + f.args.args
+            defaults = dict(zip([a.arg for a in args][::-1], f.args.defaults[::-1]))
+            decorators = " ".join(ast.unparse(d) for d in f.decorator_list)
+            for a in args + f.args.kwonlyargs:
+                kind = ast.unparse(a.annotation) if a.annotation else ""
+                default = ast.unparse(defaults[a.arg]) if a.arg in defaults else ""
+                if a.arg in ("self", "request", "ctx", "context") or re.search(r"\b(Depends|Security)\(", default + kind) \
+                        or re.search(r"\b(Request|Response|Session|BackgroundTasks|Context|RunContext)\b", kind):
+                    continue
+                number = kind in PY_NUMBER_TYPES or re.search(rf"<(int|float|uuid):{a.arg}>", decorators)
+                out[(f.name, a.arg)] = Val("data", frozenset({"number"}) if number else frozenset(),
+                                           "a number type" if number else "", src="tool" if tool else True)
+        return out
+
+
+def _keyword(call, name: str):
+    return next((k.value for k in call.keywords if k.arg == name), None)
+
+
+def _is_const(node, value) -> bool:
+    return isinstance(node, ast.Constant) and node.value is value
+
+
+def _asks_person(py: PyFile, line: int) -> bool:
+    """An if before the line tests a person's answer: confirm(...), input(...) == "y"."""
+    func = py.func_at(line)
+    scope = func or py.tree
+    ask = r"\b(?:confirm\w*|ask_(?:user|human|permission|approval)\w*|(?:get|request|require)_approval|is_approved|approved)\b"
+    asked = {t.id for n in ast.walk(scope) if isinstance(n, ast.Assign) and re.search(r"\binput\(|" + ask, ast.unparse(n.value))
+             for t in n.targets if isinstance(t, ast.Name)}
+    for n in ast.walk(scope):
+        if isinstance(n, ast.If) and n.lineno <= line:
+            test = ast.unparse(n.test)
+            if re.search(ask, test) or (re.search(r"(?i)['\"](y|yes|n|no|ok|e|evet|h|hayır)['\"]", test) and (
+                    "input(" in test or any(re.search(rf"\b{a}\b", test) for a in asked))):
+                return True
+    return False
+
+
+COMMAND_CALLS = {"os.system", "os.popen", "subprocess.run", "subprocess.call", "subprocess.Popen", "subprocess.check_output",
+                 "subprocess.check_call", "subprocess.getoutput", "subprocess.getstatusoutput",
+                 "asyncio.create_subprocess_shell"}
+DELETE_CALLS = {"os.remove", "os.unlink", "os.rmdir", "os.removedirs", "shutil.rmtree"}
+SQL_LIBS = {"sqlite3", "psycopg", "psycopg2", "pymysql", "MySQLdb", "mysql", "sqlalchemy", "pyodbc", "duckdb", "asyncpg",
+            "aiosqlite", "cx_Oracle", "oracledb", "pandas", "django", "flask_sqlalchemy"}
+SHELLS = r"(?:.*/)?(?:sh|bash|zsh|dash|cmd|cmd\.exe|powershell|pwsh|python3?)"
+STAYS_INSIDE = r"\bis_relative_to\s*\(|\bcommonpath\s*\(|\.startswith\s*\("
+
+
+def _command_part(node):
+    """The part of a command argument that decides what runs: ["git", "log", x] has a fixed program (None)."""
+    if not isinstance(node, (ast.List, ast.Tuple)) or not node.elts:
+        return node
+    first = node.elts[0]
+    if not isinstance(first, ast.Constant):
+        return first.value if isinstance(first, ast.Starred) else first
+    if re.fullmatch(SHELLS, str(first.value)):
+        for i, e in enumerate(node.elts[:-1]):
+            if isinstance(e, ast.Constant) and str(e.value).lower() in ("-c", "-lc", "/c", "-command"):
+                return node.elts[i + 1]
+    return None
+
+
+def _ai_answer_rules(py: PyFile, findings: list) -> None:
+    """CWE-94 / 78 / 89 / 79 / 862: a language model's answer, or the arguments it gives to a tool, decides what runs."""
+    steers = "a hidden instruction in its input (prompt injection) can steer it"
+
+    def report(line, v, what, kind):
+        asked = _asks_person(py, line)
+        if v.src == "tool":
+            if not asked:
+                _add_finding(findings, line, f"an agent tool {what} that the language model chooses, with no allow-list and no "
+                                             f"approval step; {steers} (possible {kind})")
+        else:
+            _add_finding(findings, line, f"{what} taken from a language model's answer; {steers} (possible {kind})",
+                         confirmed=not asked)
+
+    ai = ("llm", "tool")
+    for call in py.calls:
+        name, line = py.full_name(call.func), call.func.end_lineno
+        last, arg = name.split(".")[-1], call.args[0] if call.args else None
+        if name in DELETE_CALLS or (last in ("unlink", "rmdir") and isinstance(call.func, ast.Attribute)):
+            target = arg if name in DELETE_CALLS else call.func.value
+            func = py.func_at(line)
+            before = "\n".join(py.code.split("\n")[(func.lineno if func else 1) - 1:line])
+            if target is not None and not re.search(STAYS_INSIDE, before):
+                v = py.value(target, line)
+                if _reaches(v, "path", ai):
+                    report(line, v, "deletes a file or folder", "excessive agency")
+            continue
+        if name in COMMAND_CALLS:
+            arg = _command_part(arg if arg is not None else _keyword(call, "args"))
+            what, kind = "runs a command", "command injection"
+        elif name in ("eval", "exec", "builtins.eval", "builtins.exec"):
+            what, kind = "runs code", "code injection"
+        elif last in ("execute", "executemany", "executescript", "read_sql", "read_sql_query", "raw") and py.modules & SQL_LIBS:
+            what, kind = "runs an SQL query", "SQL injection"
+        else:
+            continue
+        if arg is None:
+            continue
+        v = py.value(arg, line)
+        if _reaches(v, SINK_OF_KIND[kind], ai):
+            report(line, v, what, kind)
+        elif v.kind == "const" or (v.src in ai and v.prot):
+            _mark_safe(findings, line, SINK_OF_KIND[kind], v.why or "the value comes from a fixed table or constant")
+    _ai_html_rule(py, report)
+
+
+NOT_HTML_RETURN = r"(?:jsonify|render_template|redirect|send_file|send_from_directory|stream_with_context|json\.dumps|abort|" \
+                  r"JSONResponse|JsonResponse|PlainTextResponse|StreamingResponse|TemplateResponse|render)$"
+HTML_CALLS = {"HttpResponse", "HTMLResponse", "make_response", "Markup", "mark_safe", "SafeString"}
+
+
+def _ai_html_rule(py: PyFile, report) -> None:
+    def not_html(nodes) -> bool:
+        """a content type that is not HTML, as an argument or in a headers dict"""
+        text = " ".join(ast.unparse(n) for n in nodes if n is not None)
+        return bool(re.search(r"(?:application|text|audio|image)/(?!html)", text))
+
+    def check(node, line):
+        v = py.value(node, line)
+        if _reaches(v, "xss", ("llm",)):
+            report(line, v, "writes text into the HTML page without escaping,", "XSS")
+
+    for call in py.calls:
+        last = py.full_name(call.func).split(".")[-1]
+        if (last in HTML_CALLS or (last == "Response" and "flask" in py.modules)) and call.args \
+                and not not_html(call.args[1:] + [k.value for k in call.keywords]):
+            check(call.args[0], call.args[0].lineno)
+    if not py.modules & {"flask", "bottle"}:
+        return                                    # FastAPI and others turn a returned str into JSON
+    for func in py.funcs:
+        if not py.is_route(func):
+            continue
+        made = {t.id: n.value for n in ast.walk(func) if isinstance(n, ast.Assign) for t in n.targets if isinstance(t, ast.Name)}
+        for ret in ast.walk(func):
+            if not isinstance(ret, ast.Return) or ret.value is None:
+                continue
+            value, rest = ret.value, []
+            if isinstance(value, ast.Tuple) and value.elts:
+                value, rest = value.elts[0], value.elts[1:]
+            origin = made.get(value.id) if isinstance(value, ast.Name) else value
+            if isinstance(origin, (ast.Dict, ast.List, ast.DictComp, ast.ListComp)) or not_html(rest) or (
+                    isinstance(origin, ast.Call) and (re.search(NOT_HTML_RETURN, py.full_name(origin.func))
+                                                      or py.full_name(origin.func).split(".")[-1] in HTML_CALLS | {"Response"})):
+                continue
+            check(value, ret.lineno)
+
+
+# loaders that rebuild Python objects (pickle inside): what makes them safe, what they need to be unsafe
+MODEL_LOADERS = {"torch.load": "weights_only=True", "joblib.load": "", "cloudpickle.load": "", "cloudpickle.loads": "",
+                 "pandas.read_pickle": "", "numpy.load": "", "keras.models.load_model": "", "keras.saving.load_model": "",
+                 "tensorflow.keras.models.load_model": ""}
+
+
+def _model_file_rules(py: PyFile, findings: list) -> None:
+    """CWE-502: a model file is unpickled. CWE-494: a model's own Python code is downloaded and run."""
+    uploads = set()                               # paths that an uploaded file was saved to
+    for call in py.calls:
+        if isinstance(call.func, ast.Attribute) and call.func.attr == "save" and call.args \
+                and _reaches(py.value(call.func.value, call.lineno), "", (True,)):
+            uploads.add(ast.unparse(call.args[0]))
+    for call in py.calls:
+        name, line = py.full_name(call.func), call.func.end_lineno
+        remote = _keyword(call, "trust_remote_code")
+        if _is_const(remote, True):
+            repo = call.args[0] if call.args else _keyword(call, "model") or _keyword(call, "path")
+            repo_text = repo.value if isinstance(repo, ast.Constant) and isinstance(repo.value, str) else ""
+            pinned = any(isinstance(r, ast.Constant) and re.fullmatch(r"[0-9a-f]{40}", str(r.value))
+                         for r in (_keyword(call, "code_revision"), _keyword(call, "revision")))
+            if not pinned and not repo_text.startswith((".", "/", "~")):
+                known = bool(repo_text) or (repo is not None and _reaches(py.value(repo, line), "", (True, "llm", "tool")))
+                _add_finding(findings, remote.lineno,
+                             "trust_remote_code=True downloads Python code from the model's repository and runs it, and no fixed "
+                             "revision (commit hash) is given (possible download of code without integrity check)", confirmed=known)
+            continue
+        if name not in MODEL_LOADERS or not (call.args or call.keywords):
+            continue
+        short = ".".join(name.split(".")[-2:])
+        if name == "torch.load" and _is_const(_keyword(call, "weights_only"), True):
+            continue
+        if name == "numpy.load" and not _is_const(_keyword(call, "allow_pickle"), True):
+            continue
+        if name.endswith("load_model") and not _is_const(_keyword(call, "safe_mode"), False):
+            continue
+        source = call.args[0] if call.args else call.keywords[0].value
+        v = py.value(source, line)
+        outside = ast.unparse(source) in uploads or _reaches(v, "", (True, "llm", "tool"))
+        if v.kind != "data" and not outside:
+            continue                              # a fixed file that belongs to the program
+        _add_finding(findings, line,
+                     f"{short}() {'without weights_only=True ' if name == 'torch.load' else ''}unpickles the model file, and "
+                     f"unpickling can run code -> " + ("the file comes from outside" if outside else "can an attacker supply this file?")
+                     + " (possible unsafe model file)", confirmed=outside)
+
+
+def _system_prompt_rule(py: PyFile, findings: list) -> None:
+    """CWE-1427: a user's text becomes part of the system message, where the model takes it as the developer's order."""
+    parts = []                                    # (expression, line)
+    for n in ast.walk(py.tree):
+        if isinstance(n, ast.Dict):
+            keys = {k.value: v for k, v in zip(n.keys, n.values) if isinstance(k, ast.Constant)}
+            role = keys.get("role")
+            if isinstance(role, ast.Constant) and role.value in ("system", "developer") and "content" in keys:
+                parts.append(keys["content"])
+        elif isinstance(n, ast.Tuple) and len(n.elts) == 2 and isinstance(n.elts[0], ast.Constant) and n.elts[0].value == "system":
+            parts.append(n.elts[1])               # LangChain: ("system", "...")
+        elif isinstance(n, ast.Call):
+            last = py.full_name(n.func).split(".")[-1]
+            if last == "SystemMessage":
+                parts += n.args[:1] + [k.value for k in n.keywords if k.arg == "content"]
+            elif LLM_CALL.search(ast.unparse(n.func) + "(") or last in ("Agent", "GenerativeModel"):
+                parts += [k.value for k in n.keywords if k.arg in ("system", "system_instruction", "instructions", "system_prompt")]
+    user_name = r"(?i)(?:user|customer|visitor)_?(?:\w*)|(?:question|query|message|user_?input)"
+    for node in parts:
+        v = py.value(node, node.lineno)
+        hit = v.kind == "data" and v.src is True and not v.prot & {"number", "allow-list", "letters/digits only"}
+        if not hit and isinstance(node, (ast.JoinedStr, ast.BinOp)):     # a helper function: judge the parameter by its name
+            func = py.func_at(node.lineno)
+            params = {a.arg for a in func.args.args} if func else set()
+            hit = any(isinstance(x, ast.Name) and x.id in params and re.fullmatch(user_name, x.id)
+                      and not py.value(x, node.lineno).prot for x in ast.walk(node))
+        if hit:
+            _add_finding(findings, node.lineno,
+                         "text from the user is pasted into the system message, so the model cannot tell it from the developer's "
+                         "instructions -> send it as a separate message with the role user (possible prompt injection)")
+
+
+def _ai_inputs(py: PyFile, findings: list) -> None:
+    seen = {f.line for f in findings if f.kind == "input"}
+    for call in py.calls:
+        line = call.func.end_lineno
+        if line not in seen and py.flow.tr.is_llm(ast.unparse(call.func) + "(" + (ast.unparse(call.args[0]) if call.args else "") + ")"):
+            seen.add(line)
+            findings.append(Finding(line, "input", "a language model's answer enters here (a prompt injection can control its text)"))
+
+
+# ---- access control: compare the routes of one file with each other (CWE-306 / CWE-862)
+@dataclass
+class Route:
+    line: int
+    name: str                    # path + function name
+    methods: set
+    level: int = 0               # 0: no check seen, 1: login needed, 2: a role or permission needed
+    guard: str = ""              # the check, as written in the code
+    body: str = ""
+    open: bool = False           # marked as public on purpose
+    owner: str = ""              # the app / router / blueprint object
+
+
+AUTH_NAME = re.compile(r"(?i)auth(?!or(?!i[sz]))|login|logged_?in|jwt|token|permission|role|admin|staff|superuser|protected|"
+                       r"guard|\b(?:deny|forbid|block|reject|disallow)\w*|requires?_?user|current_?user|active_?user|verify_?user|credential|principal|api_?key|oauth|scopes?\b")
+NOT_AUTH_NAME = re.compile(r"(?i)csrf|limiter|rate_?limit|throttle|router\b|routes\b|controller|service|repo(?:sitory)?\b|"
+                           r"optional|allow_?any|permit_?all|anonymous|initialize|session\s*\(")
+ROLE_NAME = re.compile(r"(?i)admin|role|permission|authority|staff|superuser|scope|\bcan[A-Z_(]")
+# the handler checks the user itself
+AUTH_IN_BODY = re.compile(
+    r"(?i)current_?user|\bsession\s*(?:\[|\.get\s*\(\s*[\"'])|(?:req|request)\.(?:session|user|auth)|getSession\s*\(|\bg\.user\b|"
+    r"is_?(?:admin|authenticated|staff|owner|user_?in_?role)|has_?(?:role|permission|authority|perm)|\b40[13]\b|"
+    r"unauthorized|forbidden|permission_?denied|SecurityContext|\bprincipal\b|getRemoteUser|"
+    r"(?:check|require|ensure|verify|assert|validate)_?\w*(?:auth|access|perm|user|admin|owner|login|password|token|role|signature)|"
+    r"\b(?:authenticate|authorize|login)\w*\s*\(|compare_digest|\bjwt\b|api_?key|\btoken\b|signature")
+PUBLIC_ROUTE = {"login", "logout", "signin", "signout", "signup", "register", "registration", "forgot", "reset", "webhook",
+                "webhooks", "callback", "health", "public", "verify", "confirm", "activate", "unsubscribe", "token", "oauth",
+                "refresh", "contact", "cart", "basket"}
+ADMIN_WORDS = {"admin", "administrator", "administration"}
+CRITICAL_WORDS = ADMIN_WORDS | {"delete", "remove", "destroy", "purge", "wipe", "drop", "grant", "revoke", "promote", "backup",
+                                "restore", "impersonate"}
+CHANGE_WORDS = CRITICAL_WORDS | {"update", "edit", "modify", "disable", "enable", "ban", "approve", "refund", "role", "roles",
+                                 "settings", "config"}
+
+
+def _words(text: str) -> set:
+    return {w.lower() for w in re.findall(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])", text)}
+
+
+def _is_critical(r: Route) -> bool:
+    """Deletes, changes or administers something (the method says so, or the path / function name does)."""
+    words = _words(r.name)
+    if words & PUBLIC_ROUTE:
+        return False
+    return bool(r.methods & {"DELETE", "PUT", "PATCH"} or words & CRITICAL_WORDS
+                or (r.methods & {"POST", "ANY"} and words & CHANGE_WORDS))
+
+
+def _guard_level(texts: list[str]) -> tuple[int, str]:
+    """(level, text) of the strongest check among decorators / middleware / annotations."""
+    best = (0, "")
+    for t in texts:
+        if AUTH_NAME.search(t) and not NOT_AUTH_NAME.search(t):
+            level = 2 if ROLE_NAME.search(t) else 1
+            if level > best[0]:
+                best = (level, t if len(t) <= 40 else t[:37] + "...")
+    return best
+
+
+def _compare_routes(routes: list[Route], findings: list) -> None:
+    guarded = [r for r in routes if r.level]
+    critical = [r for r in routes if not r.open and _is_critical(r) and not AUTH_IN_BODY.search(r.body)]
+    odd = [r for r in critical if r.level == 0]
+    if len(odd) > len(guarded):
+        odd = []                                  # most routes have no check here: it is probably done in another file
+    for r in critical:
+        if r in odd:
+            g = guarded[0]
+            _add_finding(findings, r.line, f"this route deletes, changes or administers data but has no login check, while the "
+                                           f"route on line {g.line} has one ({g.guard}) (possible missing authentication)")
+        elif r.level == 1 and _words(r.name) & ADMIN_WORDS:
+            g = next((x for x in guarded if x.level == 2 and _words(x.name) & ADMIN_WORDS), None)
+            if g:
+                _add_finding(findings, r.line, f"this admin route only checks that the user is logged in ({r.guard}), while the "
+                                               f"admin route on line {g.line} also checks the role ({g.guard}) "
+                                               f"(possible missing authorization)")
+
+
+def _python_routes(py: PyFile) -> list[Route]:
+    """Flask, FastAPI and similar route decorators; Django views with decorators."""
+    def depends(node) -> list[str]:               # Depends(get_current_user) -> get_current_user
+        return re.findall(r"\b(?:Depends|Security)\(([\w.]+(?:\([^()]*\))?)", ast.unparse(node)) if node is not None else []
+
+    django = "django" in py.modules or "rest_framework" in py.modules
+    guarded_objects = {}                          # router / blueprint / app protected as a whole
+    for n in ast.walk(py.tree):
+        if isinstance(n, ast.Assign) and isinstance(n.value, ast.Call) and isinstance(n.targets[0], ast.Name):
+            level = _guard_level(depends(_keyword(n.value, "dependencies")))
+            if level[0]:
+                guarded_objects[n.targets[0].id] = level
+        elif isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute):
+            if n.func.attr == "include_router" and n.args and isinstance(n.args[0], ast.Name):
+                level = _guard_level(depends(_keyword(n, "dependencies")))
+                if level[0]:
+                    guarded_objects[n.args[0].id] = level
+            elif n.func.attr == "add_middleware" and n.args and AUTH_NAME.search(ast.unparse(n.args[0])):
+                return []                         # every request passes the check
+            elif n.func.attr == "before_request" and n.args and isinstance(n.args[0], ast.Name) and AUTH_NAME.search(n.args[0].id):
+                guarded_objects[ast.unparse(n.func.value)] = (1, n.args[0].id)
+    routes = []
+    for f in py.funcs:
+        body = "\n".join(ast.unparse(s) for s in f.body)
+        texts, route, public = [], None, False
+        for d in f.decorator_list:
+            text = ast.unparse(d)
+            m = re.match(r"([\w.]+)\.(route|get|post|put|delete|patch|api_route)\(", text)
+            if re.search(r"\.(?:before_request|before_app_request|middleware)\b", text):
+                if (AUTH_IN_BODY.search(body) or AUTH_NAME.search(f.name)) \
+                        and re.search(r"\b(abort|redirect|raise|return)\b", body):
+                    guarded_objects[text.split(".")[0]] = (1, f.name)
+            elif m and isinstance(d, ast.Call):
+                path = next((str(a.value) for a in d.args[:1] if isinstance(a, ast.Constant)), "")
+                verbs = _keyword(d, "methods")
+                methods = {m.group(2).upper()} if m.group(2) not in ("route", "api_route") else \
+                    {str(e.value).upper() for e in getattr(verbs, "elts", []) if isinstance(e, ast.Constant)} or {"GET"}
+                line = min(d.lineno, route.line) if route else d.lineno
+                route = Route(line, path + " " + f.name, methods | (route.methods if route else set()), body=body)
+                route.owner = m.group(1)
+                texts += depends(_keyword(d, "dependencies"))
+            elif text.startswith("api_view("):
+                route = Route(d.lineno, f.name, set(re.findall(r"[A-Z]+", text)), body=body)
+            elif re.search(r"(?i)allow_?any|permit_?all|\bpublic\b|login_exempt|anonymous", text):
+                public = True
+            else:
+                name = ast.unparse(d.func) if isinstance(d, ast.Call) else text
+                texts.append(text if name == "permission_classes" else name)
+        if route is None and django and f.args.args and f.args.args[0].arg == "request":
+            route = Route(f.lineno, f.name, {"ANY"}, body=body)
+        if route is None:
+            continue
+        a = f.args
+        for default in a.defaults + [d for d in a.kw_defaults if d is not None]:
+            texts += depends(default)
+        for arg in a.args + a.kwonlyargs:
+            if arg.annotation is not None:
+                note = ast.unparse(arg.annotation)
+                texts += depends(arg.annotation) or (
+                    [note] if re.fullmatch(r"(?i)\w*(?:current|admin|authenticated)_?user\w*", note) else [])
+        (route.level, route.guard), route.open = _guard_level(texts), public
+        routes.append(route)
+    for r in routes:
+        if not r.level and r.owner in guarded_objects:
+            r.level, r.guard = guarded_objects[r.owner]
+    if any(o in ("app", "application") for o in guarded_objects):
+        return []
+    return sorted(routes, key=lambda r: r.line)
+
+
+def _closing(text: str, open_pos: int) -> int:
+    """Index of the bracket that closes the one at open_pos (strings and comments skipped)."""
+    return _BraceParser(text, "js").scan_to(")]}", open_pos + 1)
+
+
+def _js_routes(code: str) -> list[Route]:
+    """Express style: router.delete("/path", middleware, handler)."""
+    objects = set(re.findall(r"(\w+)\s*(?::\s*[\w.]+\s*)?=\s*(?:new\s+)?(?:express(?:\.Router)?|Router|fastify|Fastify|Hono)\s*\(", code)) \
+        | {"app", "router"}
+    line_at = lambda pos: code.count("\n", 0, pos) + 1
+    routes, guards = [], []                       # guards: (position, object, path, level)
+    for m in re.finditer(r"(?<![\w.])(\w+)\s*\.\s*(use|all|get|post|put|delete|patch)\s*\(", code):
+        if m.group(1) not in objects or is_comment(code[code.rfind("\n", 0, m.start()) + 1:m.end()]):
+            continue
+        end = _closing(code, m.end() - 1)
+        args = _split_args(code[:end + 1], m.end() - 1)
+        path = args[0].strip("\"'`") if args and args[0][:1] in "\"'`" else ""
+        rest = args[1:] if path or (args and args[0][:1] in "\"'`") else args
+        first = next((i for i, a in enumerate(rest) if re.match(r"(?:async\s+)?function\b|(?:async\s*)?(?:\([^)]*\)|\w+)\s*(?::\s*[\w<>]+\s*)?=>", a)), None)
+        verb = m.group(2)
+        if verb in ("use", "all"):
+            inline = rest[first] if first is not None else ""
+            level = _guard_level(rest[:first] if first is not None else rest)
+            if not level[0] and AUTH_IN_BODY.search(inline) and re.search(r"\b40[13]\b|redirect", inline):
+                level = (1, "middleware on line " + str(line_at(m.start())))
+            if level[0]:
+                guards.append((m.start(), m.group(1), path.rstrip("*").rstrip("/"), level))
+            if verb == "use":
+                continue
+        if not rest:
+            continue                              # app.get("setting")
+        middle = rest[:first] if first is not None else rest[:-1]
+        body = " ".join(rest[first:]) if first is not None else ""
+        if first is None:                         # a named handler: its body when it is in this file
+            name = re.search(r"(\w+)\s*\)*$", rest[-1])
+            d = re.search(rf"(?:function\s+{name.group(1)}\s*\(|\b{name.group(1)}\s*=\s*(?:async\s*)?(?:function\b|\())", code) if name else None
+            if d and code.find("{", d.end()) >= 0:
+                b = code.find("{", d.end())
+                body = code[b:_closing(code, b) + 1]
+        level = _guard_level(middle)
+        handler = rest[-1] if first is None else ""
+        if not level[0] and re.match(r"(?:\w+\.)*(?:deny|forbid|block|reject|disallow|is_?auth|require_?auth)\w*", handler, re.I):
+            level = _guard_level([handler])       # app.delete("/x", denyAll()): the handler is the check
+        r = Route(line_at(m.start()), path + " " + handler, {"ANY" if verb == "all" else verb.upper()}, level[0], level[1], body,
+                  open=any(re.search(r"(?i)user", a) for a in middle)        # loadUser, setUserId: may check the login
+                  or bool(re.match(r"(?i)(?:\w+\.)*(?:append|load|set|attach|populate)\w*user\w*\(\s*\)$", handler)))
+        for pos, obj, prefix, g in guards:
+            if not r.level and pos <= m.start() and obj == m.group(1) and path.startswith(prefix):
+                r.level, r.guard = g
+        routes.append(r)
+    return routes
+
+
+JAVA_GUARDS = r"@(?:PreAuthorize|PostAuthorize|Secured|RolesAllowed|RequiresPermissions|RequiresRoles|RequiresAuthentication|RequiresUser|Authenticated)\b"
+
+
+def _java_routes(code: str) -> list[Route]:
+    """Spring and JAX-RS controllers with annotations on classes and methods."""
+    if re.search(r"SecurityFilterChain|HttpSecurity|authorizeHttpRequests|authorizeRequests|WebSecurityConfigurerAdapter", code):
+        return []                                 # the rules for every path are in this file
+    routes, class_level, i = [], (0, ""), 0
+    start_re = re.compile(r"(?m)^[ \t]*(?=@\w)")
+    while True:
+        m = start_re.search(code, i)
+        if not m:
+            return routes
+        i, notes, first_line = m.end(), [], None
+        while True:                               # all annotations in front of one class or method
+            a = re.compile(r"\s*(?:(?://[^\n]*|/\*.*?\*/)\s*)*@([\w.]+)\s*", re.S).match(code, i)
+            if not a or a.group(1) == "interface":
+                break
+            i = a.end()
+            text = "@" + a.group(1)
+            if code[i:i + 1] == "(":
+                end = _closing(code, i)
+                text += code[i:end + 1]
+                i = end + 1
+            notes.append((code.count("\n", 0, a.start(1)) + 1, text))
+        ends = [p for p in (code.find("{", i), code.find(";", i)) if p >= 0]
+        if not ends or not notes:
+            i = max(i, m.end() + 1)
+            continue
+        end = min(ends)
+        head = code[i:end]
+        joined = " ".join(t for _, t in notes)
+        guard = next((t for _, t in notes if re.match(JAVA_GUARDS, t)), "")
+        if guard and re.search(r"permitAll", guard):
+            guard, joined = "", joined + " @PermitAll"
+        level = (0, "") if not guard else (1 if re.search(r"isAuthenticated|RequiresAuthentication|RequiresUser|Authenticated", guard) else 2,
+                                           guard if len(guard) <= 40 else guard[:37] + "...")
+        i = end
+        if re.search(r"\b(?:class|interface|record)\s+\w+", head):
+            class_level = level
+            continue
+        name = re.search(r"(\w+)\s*\(", head)
+        mapping = next(((n, t) for n, t in notes if re.match(
+            r"@(?:(?:Get|Post|Put|Delete|Patch|Request)Mapping|GET|POST|PUT|DELETE|PATCH)\b", t)), None)
+        if not name or not mapping or code[end] != "{":
+            continue
+        methods = {w.upper() for w in re.findall(r"@(Get|Post|Put|Delete|Patch)Mapping|RequestMethod\.(\w+)|@(GET|POST|PUT|DELETE|PATCH)\b",
+                                                 joined) for w in w if w} or {"ANY"}
+        body_end = _closing(code, end)
+        paths = " ".join(re.findall(r"\"([^\"]*)\"", " ".join(t for _, t in notes if not re.match(JAVA_GUARDS, t))))
+        level = max(level, class_level)
+        routes.append(Route(mapping[0], paths + " " + name.group(1), methods, level[0], level[1], head + code[end:body_end + 1],
+                            open="@PermitAll" in joined))
+        i = body_end
+
+
+def _access_rule(lang: str, code: str, py, findings: list) -> None:
+    routes = _python_routes(py) if lang == "python" else _js_routes(code) if lang == "js" else _java_routes(code)
+    _compare_routes(routes, findings)
+
+
+# ---- small additions: CWE-113, CWE-117, CWE-208, CWE-942, zip slip (CWE-22)
+HEADER_MESSAGE = ("a value from the request is written into an HTTP header; a line break in it can add new headers or a new body "
+                  "(possible HTTP header injection)")
+LOG_MESSAGE = ("a value from the request is written into a log line as it is; a line break in it can add fake log lines "
+               "(possible log injection)")
+TIMING_MESSAGE = ("a secret or signature is compared with an ordinary comparison that stops at the first different character, so the "
+                  "response time gives hints -> use {} (possible timing attack)")
+CORS_MESSAGE = ("every website is allowed to call this program with the visitor's cookies (any origin together with credentials) -> "
+                "allow only known origins (possible permissive CORS policy)")
+SECRET_VALUE = re.compile(r"(?i)(?:api_?key|secret|signature|hmac|token)$")
+SAFE_COMPARE = {"python": "hmac.compare_digest", "java": "MessageDigest.isEqual", "php": "hash_equals", "js": "crypto.timingSafeEqual"}
+MAKES_MAC = {"python": r"\bhmac\.(?:new|digest)\s*\(", "java": r"\.doFinal\s*\(|\bHmacUtils\b|\b\w*[hH]mac\w*\s*\(",
+             "php": r"\bhash_hmac\s*\(", "js": r"\bcreateHmac\s*\("}
+# the program compares the origin with something before it answers
+ORIGIN_CHECK = re.compile(
+    r"(?i)(?:includes|contains|has|indexOf|in_array|test|matches|equals\w*|endsWith|isAllowed\w*)\s*\([^;\n]*origin|"
+    r"origin\w*\.(?:matches|endsWith|equals\w*)\s*\(|origin\w*[\"'\])]*\s*[!=]==?\s*[\"']|\borigin\w*\s+(?:not\s+)?in\b")
+ALLOWS_CREDENTIALS = re.compile(r"(?i)Access-Control-Allow-Credentials[\"']?\s*(?:\]\s*=|,|:)\s*[\"']?true")
+
+
+def _mac_names(assignments: list, makes_mac: str) -> set:
+    """Variables that hold an HMAC: made by it directly, or from such a variable."""
+    names: set = set()
+    for _ in range(2):
+        for name, value in assignments:
+            if not re.search(r"compare_digest|isEqual|hash_equals|timingSafeEqual", value) and (
+                    re.search(makes_mac, value) or any(re.search(rf"(?<![\w.]){re.escape(n)}\b", value) for n in names)):
+                names.add(name)
+    return names
+
+
+def _python_small_rules(py: PyFile, findings: list) -> None:
+    # log lines matter when someone else writes them (a request, not the user's own command line);
+    # JSON formatters encode line breaks
+    logs = re.search(WEB_INPUT.pattern + "|" + PY_ROUTE_LINE, py.code) and not re.search(r"JsonFormatter|jsonlogger|JSONRenderer", py.code)
+    for call in py.calls:
+        if not isinstance(call.func, ast.Attribute):
+            continue
+        method, line, owner = call.func.attr, call.func.end_lineno, ast.unparse(call.func.value)
+        if method == "send_header" and len(call.args) > 1:         # http.server writes the header as it is
+            if _reaches(py.value(call.args[1], line), "header", (True,)):
+                _add_finding(findings, line, HEADER_MESSAGE, confirmed=True)
+        elif method in ("debug", "info", "warning", "warn", "error", "critical", "exception", "log") and logs \
+                and re.search(r"(?i)(?:^|\.)_?\w*log(?:ger|ging)?$|getLogger\(.*\)$", owner):
+            args = call.args[1:] if method == "log" else list(call.args)
+            if len(args) > 1 and isinstance(args[0], ast.Constant):
+                kinds = re.findall(r"%[-+ #0-9.]*([a-zA-Z])", str(args[0].value))
+                args = [a for i, a in enumerate(args[1:]) if i >= len(kinds) or kinds[i] == "s"]    # %r and %d cannot break the line
+            for a in args:
+                if isinstance(a, ast.BinOp) and isinstance(a.op, ast.Mod) and isinstance(a.left, ast.Constant) \
+                        and not re.search(r"%[-+ #0-9.]*s", str(a.left.value)):
+                    continue                      # "name: %r" % name
+                text = re.sub(r"\{[^{}]*![ra](?::[^{}]*)?\}", "", ast.unparse(a)) if isinstance(a, ast.JoinedStr) else ast.unparse(a)
+                if _reaches(py.value(text, line), "log", (True,)):
+                    _add_finding(findings, line, LOG_MESSAGE)
+                    break
+    _python_timing_rule(py, findings)
+    _python_cors_rule(py, findings)
+
+
+def _python_timing_rule(py: PyFile, findings: list) -> None:
+    makes = MAKES_MAC["python"]
+    pairs: dict = {}                              # function -> its assignments
+    for n in ast.walk(py.tree):
+        if isinstance(n, ast.Assign):
+            pairs.setdefault(py.func_at(n.lineno), []).extend(
+                (t.id, ast.unparse(n.value)) for t in n.targets if isinstance(t, ast.Name))
+    makers = [f.name for f in py.funcs if re.search(makes, ast.unparse(f)) and "compare_digest" not in ast.unparse(f)
+              and any(isinstance(n, ast.Return) and n.value is not None for n in ast.walk(f))]
+    if makers:                                    # def sign(body): return hmac.new(...).hexdigest()
+        makes += r"|\b(?:" + "|".join(map(re.escape, makers)) + r")\s*\("
+    mac_names = {f: _mac_names(p, makes) for f, p in pairs.items()}
+
+    def is_mac(n) -> bool:
+        if isinstance(n, ast.Call) and ast.unparse(n.func) in ("len", "type", "int", "bool"):
+            return False
+        macs = mac_names.get(py.func_at(n.lineno), set()) | mac_names.get(None, set())
+        return bool(re.search(makes, ast.unparse(n))) or any(isinstance(x, ast.Name) and x.id in macs for x in ast.walk(n))
+
+    def label(n) -> str:                          # the name a value goes by: token, config.api_key, os.environ["API_KEY"]
+        if isinstance(n, ast.Name):
+            return n.id
+        if isinstance(n, ast.Attribute):
+            return n.attr
+        key = n.slice if isinstance(n, ast.Subscript) else n.args[0] if isinstance(n, ast.Call) and n.args else None
+        return str(key.value) if isinstance(key, ast.Constant) else ""
+
+    for n in ast.walk(py.tree):
+        if not isinstance(n, ast.Compare) or len(n.ops) != 1 or not isinstance(n.ops[0], (ast.Eq, ast.NotEq)):
+            continue
+        a, b = n.left, n.comparators[0]
+        if isinstance(a, ast.Constant) or isinstance(b, ast.Constant):
+            continue
+        hit = is_mac(a) or is_mac(b)
+        if not hit and (SECRET_VALUE.search(label(a)) or SECRET_VALUE.search(label(b))):
+            sent = [_reaches(py.value(x, n.lineno), "", (True,)) for x in (a, b)]
+            hit = sent[0] != sent[1] and bool(SECRET_VALUE.search(label(b if sent[0] else a)))
+        if hit:
+            _add_finding(findings, n.lineno, TIMING_MESSAGE.format(SAFE_COMPARE["python"]), confirmed=True)
+
+
+def _python_cors_rule(py: PyFile, findings: list) -> None:
+    values = {t.id: n.value for n in ast.walk(py.tree) if isinstance(n, ast.Assign) for t in n.targets if isinstance(t, ast.Name)}
+
+    def any_origin(node) -> bool:                 # "*", ["*"], ".*" or a variable that holds one of them
+        node = values.get(node.id, node) if isinstance(node, ast.Name) else node
+        items = node.elts if isinstance(node, (ast.List, ast.Tuple, ast.Set)) else [node]
+        return any(isinstance(i, ast.Constant) and i.value in ("*", ".*") for i in items)
+
+    for call in py.calls:
+        name = ast.unparse(call.func).split(".")[-1]
+        if name == "CORSMiddleware" or (name in ("add_middleware", "Middleware") and call.args
+                                        and "CORSMiddleware" in ast.unparse(call.args[0])):
+            origins = [k for k in (_keyword(call, "allow_origins"), _keyword(call, "allow_origin_regex")) if k is not None and any_origin(k)]
+            if origins and _is_const(_keyword(call, "allow_credentials"), True):
+                _add_finding(findings, origins[0].lineno, CORS_MESSAGE, confirmed=True)
+        elif name in ("CORS", "cross_origin") and "flask_cors" in py.modules and _is_const(_keyword(call, "supports_credentials"), True):
+            origins = [k.value for k in call.keywords if k.arg in ("origins", "origin")] + \
+                [v for d in ast.walk(call) if isinstance(d, ast.Dict) for k, v in zip(d.keys, d.values)
+                 if isinstance(k, ast.Constant) and k.value == "origins"]
+            wide = [o for o in origins if any_origin(o)]
+            if wide or not origins:               # flask-cors allows every origin when none is given
+                _add_finding(findings, wide[0].lineno if wide else call.lineno, CORS_MESSAGE, confirmed=True)
+    on = {k for k, v in values.items() if _is_const(v, True)}
+    if "CORS_ALLOW_CREDENTIALS" in on and on & {"CORS_ALLOW_ALL_ORIGINS", "CORS_ORIGIN_ALLOW_ALL"}:       # django-cors-headers
+        for no, text in enumerate(py.code.split("\n"), 1):
+            if re.match(r"CORS_(?:ALLOW_ALL_ORIGINS|ORIGIN_ALLOW_ALL)\s*=", text):
+                _add_finding(findings, no, CORS_MESSAGE, confirmed=True)
+    if ALLOWS_CREDENTIALS.search(py.code) and not ORIGIN_CHECK.search(py.code):
+        for no, text in enumerate(py.code.split("\n"), 1):
+            m = re.search(r"\[\s*[\"']Access-Control-Allow-Origin[\"']\s*\]\s*=\s*(.+)$", text)
+            if m and not is_comment(text) and _reaches(py.value(m.group(1), no), "header", (True,)):
+                _add_finding(findings, no, CORS_MESSAGE, confirmed=True)
+
+
+class _JsNames:
+    """JavaScript has no value tracking yet: names that are filled from the request anywhere in the file."""
+    INPUT = re.compile(r"\breq(?:uest)?\.(?:query|body|params|headers|cookies|originalUrl|url)\b|\breq(?:uest)?\.(?:get|header|param)\s*\(")
+    CLEAN = re.compile(r"JSON\.stringify|encodeURIComponent|\bNumber\s*\(|\bparse(?:Int|Float)\s*\(|\.length\b|"
+                       r"\.replace(?:All)?\s*\(\s*/[^/\n]*(?:\\[rnsWx]|\[\^)")
+
+    def __init__(self, code: str):
+        self.plain = Tracker("js", code).without_strings
+        self.names: set = set()
+        for _ in range(2):
+            for m in re.finditer(r"(?:\b(?:const|let|var)\s+)?(?:\{([^{}=]*)\}|\b(\w+))(?:\s*:\s*\w+)?\s*=(?![=>])\s*([^;\n]+)", code):
+                if self.reaches(m.group(3)):
+                    self.names |= {m.group(2)} if m.group(2) else \
+                        {p.split(":")[-1].split("=")[0].strip() for p in m.group(1).split(",") if p.strip()}
+
+    def reaches(self, expr: str) -> bool:
+        text = self.plain(expr)
+        return not self.CLEAN.search(expr) and bool(
+            self.INPUT.search(text) or any(n in self.names for n in re.findall(r"(?<![\w.$])[A-Za-z_$][\w$]*", text)))
+
+
+OPERAND = r"[\w$](?:[\w$.]|->|::|\?\.|\[[^\]\n]*\]|\([^()\n]*\))*"
+LOG_CALLS = {"java": r"\b\w*(?:log|Log|LOG)(?:ger|GER)?\.(?:trace|debug|info|warn|warning|error|fatal|severe|fine|log)\s*\(",
+             "php": r"\b(?:error_log|syslog)\s*\(|\$(?:this->)?\w*[lL]og(?:ger)?->(?:debug|info|notice|warning|error|critical)\s*\(",
+             "js": r"\b(?:console|\w*[lL]og(?:ger)?|winston)\.(?:log|info|warn|error|debug)\s*\("}
+
+
+def _text_small_rules(lang: str, lines: list[str], findings: list) -> None:
+    """The same five ideas for Java, PHP and JavaScript, on the text of the code."""
+    code = "\n".join(lines)
+    makes = MAKES_MAC[lang]
+    logs = list(re.finditer(LOG_CALLS[lang], code)) if WEB_INPUT.search(code) or "@Request" in code or "@Path" in code else []
+    headers = list(re.finditer(r"\.(?:setHeader|addHeader)\s*\(", code)) if lang == "java" else []
+    origins = list(re.finditer(r"Access-Control-Allow-Origin", code)) if ALLOWS_CREDENTIALS.search(code) and not ORIGIN_CHECK.search(code) else []
+    compares = [(no, m.group(1), m.group(2)) for no, t in enumerate(lines, 1) if not is_comment(t) for m in re.finditer(
+        rf"({OPERAND})\s*[!=]==?\s*({OPERAND})" if lang != "java" else
+        rf"\bArrays\.equals\s*\(\s*({OPERAND})\s*,\s*({OPERAND})\s*\)|({OPERAND})\.equals(?:IgnoreCase)?\s*\(\s*({OPERAND})\s*\)", t)
+        for m in [_Pair(m)] if m.group(1) and m.group(2)]
+    compares = [c for c in compares if re.search(makes, code) or SECRET_VALUE.search(_label(c[1])) or SECRET_VALUE.search(_label(c[2]))]
+    if lang == "java":
+        _zip_slip_rule(code, lines, findings)
+    if not (logs or headers or origins or compares) and "cors" not in code.lower() and "CrossOrigin" not in code:
+        return
+    if lang == "js":
+        names = _JsNames(code)
+        reaches = lambda expr, line, sink: names.reaches(expr)
+    else:
+        flow = Flow(lang, lines, _java_starts(code) if lang == "java" else None)
+        reaches = lambda expr, line, sink: _reaches(flow.value(expr, line), sink, (True,))
+    line_at = lambda pos: code.count("\n", 0, pos) + 1
+    for kind, calls in (("log", logs), ("header", headers)):
+        for m in calls:
+            no = line_at(m.start())
+            if is_comment(lines[no - 1]):
+                continue
+            args = _split_args(code[:_closing(code, m.end() - 1) + 1], m.end() - 1)
+            if kind == "header" and (len(args) < 2 or "Access-Control-Allow-Origin" in args[0]):
+                continue
+            if any(reaches(a, no, kind) for a in (args[1:] if kind == "header" else args)):
+                _add_finding(findings, no, HEADER_MESSAGE if kind == "header" else LOG_MESSAGE, confirmed=kind == "header")
+    pairs = [(m.group(1), m.group(2)) for m in re.finditer(r"(?<![\w.])\$?(\w+)\s*=(?![=>])\s*([^;\n]+)", code)]
+    macs = _mac_names(pairs, makes)
+    for no, a, b in compares:
+        if any(re.fullmatch(r"\d.*|null|NULL|undefined|true|false|TRUE|FALSE|typeof", x) or re.search(r"\.length(?:\(\))?$|^strlen|^count", x)
+               for x in (a, b)):
+            continue
+        hit = any(re.search(makes, x) or set(re.findall(r"\w+", x)) & macs for x in (a, b))
+        if not hit:
+            sent = [reaches(x, no, "") for x in (a, b)]
+            hit = sent[0] != sent[1] and bool(SECRET_VALUE.search(_label(b if sent[0] else a)))
+        if hit:
+            _add_finding(findings, no, TIMING_MESSAGE.format(SAFE_COMPARE[lang]), confirmed=True)
+    for m in origins:                             # the caller's own origin is sent back unchecked
+        no = line_at(m.start())
+        rest = lines[no - 1].split("Access-Control-Allow-Origin", 1)[1]
+        value = re.search(r"\$\w+(?:\[[^\]]*\])?", rest) if lang == "php" else re.match(r"[\"']\s*,\s*(.+?)\)\s*;?\s*$", rest)
+        if value and not is_comment(lines[no - 1]) and reaches(value.group(0) if lang == "php" else value.group(1), no, "header"):
+            _add_finding(findings, no, CORS_MESSAGE, confirmed=True)
+    _cors_options_rule(lang, code, line_at, findings)
+
+
+class _Pair:
+    """The two sides of a comparison, whichever alternative of the pattern matched."""
+
+    def __init__(self, m):
+        self.sides = [g for g in m.groups() if g] + ["", ""]
+
+    def group(self, i: int) -> str:
+        return self.sides[i - 1]
+
+
+def _label(operand: str) -> str:
+    """The name a value goes by: $config['api_key'] -> api_key, request.getHeader("X-Token") -> X-Token"""
+    m = re.search(r"([\w-]+)[\"']?\s*[\])]*$", operand)
+    return m.group(1) if m else ""
+
+
+def _cors_options_rule(lang: str, code: str, line_at, findings: list) -> None:
+    """The CORS settings of the cors package (Express) and of Spring."""
+    if lang == "js":
+        for m in re.finditer(r"\bcors\s*\(\s*\{", code):
+            text = code[m.start():_closing(code, m.end() - 1) + 1]
+            origin = re.search(r"\borigin\s*:\s*(true\b|\[?\s*[\"']\*[\"'])", text)
+            if origin and re.search(r"\bcredentials\s*:\s*true\b", text):       # origin: true sends every origin back
+                _add_finding(findings, line_at(m.start() + origin.start()), CORS_MESSAGE, confirmed=origin.group(1) == "true")
+    elif lang == "java":
+        for m in re.finditer(r"@CrossOrigin\s*\(", code):
+            text = code[m.start():_closing(code, m.end() - 1) + 1]
+            if re.search(r"\"\*\"", text) and re.search(r"allowCredentials\s*=\s*\"true\"", text):
+                _add_finding(findings, line_at(m.start()), CORS_MESSAGE, confirmed="originPatterns" in text)
+        wide = re.search(r"\.(?:allowedOrigin(?:s|Patterns)|(?:add|set)AllowedOrigin(?:s|Pattern|Patterns)?)\s*\([^;)]*\"\*\"", code)
+        if wide and re.search(r"\.(?:allowCredentials|setAllowCredentials)\s*\(\s*true\s*\)", code):
+            _add_finding(findings, line_at(wide.start()), CORS_MESSAGE, confirmed="Pattern" in wide.group(0))
+
+
+def _java_starts(code: str) -> dict:
+    """Spring / JAX-RS method parameters that are filled from the request."""
+    out = {}
+    for m in re.finditer(r"@(?:RequestParam|PathVariable|RequestHeader|CookieValue|RequestBody|QueryParam|PathParam|HeaderParam|FormParam)\b"
+                         r"(?:\s*\([^()]*\))?\s+(?:final\s+)?([\w.<>\[\]]+)\s+(\w+)", code):
+        method = re.findall(r"(\w+)\s*\((?=[^;{}]*$)", code[max(0, m.start() - 600):m.start()])
+        name = next((x for x in method if not re.match(r"(?:\w+Mapping|RequestParam|PathVariable|RequestHeader|CookieValue|RequestBody|"
+                                                       r"QueryParam|PathParam|HeaderParam|FormParam|Path)$", x)), None)
+        if name:
+            number = re.fullmatch(r"int|long|double|float|boolean|short|Integer|Long|Double|Boolean|UUID", m.group(1))
+            out[(name, m.group(2))] = Val("data", frozenset({"number"}) if number else frozenset(), src=True)
+    return out
+
+
+def _zip_slip_rule(code: str, lines: list[str], findings: list) -> None:
+    """CWE-22: the name of an archive entry ("../../x") becomes part of the path that is written."""
+    entries = set(re.findall(r"\b(?:Zip|Jar|\w*Archive)Entry\s+(\w+)\b", code))
+    if not entries or not re.search(r"FileOutputStream|Files\s*\.\s*(?:copy|write|newOutputStream|createDirector)|transferTo|\.mkdirs?\s*\(|FileUtils", code):
+        return
+    raw = r"\b(?:" + "|".join(sorted(entries)) + r")\.getName\s*\(\s*\)"
+    names = {m.group(1) for m in re.finditer(r"\b(\w+)\s*=\s*" + raw, code)}
+    used = raw + "".join(rf"|(?<![\w.\"]){n}\b(?!\s*\()" for n in sorted(names))
+    checked = (re.search(r"getCanonical(?:Path|File)|\.normalize\s*\(|\.toRealPath\s*\(", code) and re.search(r"\.startsWith\s*\(", code)) \
+        or re.search(r"\.contains\s*\(\s*\"\.\.", code)
+    for no, text in enumerate(lines, 1):
+        for m in re.finditer(r"\bnew\s+(?:[\w$]+\.)*File(?:OutputStream|Writer)?\s*\(|\.resolve\s*\(|\bPaths\.get\s*\(|\bPath\.of\s*\(", text):
+            if is_comment(text) or not re.search(used, " ".join(_split_args(text, m.end() - 1))) or re.search(r"\)\s*\.\s*getName\s*\(\s*\)\s*;", text):
+                continue
+            if checked:
+                _mark_safe(findings, no, "path", "the program checks that the final path stays inside the target folder")
+            else:
+                _add_finding(findings, no, "the name of an archive entry becomes part of a file path; a name like ../../x writes outside "
+                                           "the target folder (possible path traversal)", confirmed=True)
+            break
+
+
+def more_findings(lang: str, lines: list[str], findings: list) -> None:
+    """Runs the rules of 0.6.4. An error in one of them never breaks the pre-scan or the other rules."""
+    def step(rule, *args):
+        try:
+            return rule(*args)
+        except Exception:
+            if DEBUG:
+                raise
+            return None
+
+    code = "\n".join(lines)
+    if lang == "js" and re.search(r"\.\s*(?:delete|put|patch|post|get|all)\s*\(", code) and AUTH_NAME.search(code) \
+            or lang == "java" and re.search(JAVA_GUARDS, code):
+        step(_access_rule, lang, code, None, findings)
+    if lang in LOG_CALLS:
+        step(_text_small_rules, lang, lines, findings)
+    if lang == "python":
+        py = step(PyFile, lines) if _py_wanted(code) else None
+        if py is None:
+            return
+        step(_access_rule, lang, code, py, findings)
+        if py.llm or py.tools:
+            step(_ai_answer_rules, py, findings)
+            step(_system_prompt_rule, py, findings)
+            step(_ai_inputs, py, findings)
+        step(_model_file_rules, py, findings)
+        step(_python_small_rules, py, findings)
+
+
+def _py_wanted(code: str) -> bool:
+    """A quick look before the slower parsing: does the file use anything the new Python rules know?"""
+    return bool(LLM_LIB.search(code) or re.search(
+        r"trust_remote_code|\btool\b|\btorch\b|\bjoblib\b|cloudpickle|read_pickle|allow_pickle|safe_mode", code)
+                or re.search(r"\bsend_header\b|\bhmac\b|\bCORS|Access-Control-Allow-Origin", code)
+                or (re.search(USER_INPUT.pattern + "|" + PY_ROUTE_LINE, code) and re.search(r"(?i)\blog\w*\.\w+\s*\(|[!=]=.*(?:key|secret|signature|token)|"
+                                                          r"(?:key|secret|signature|token)\b.*[!=]=", code))
+                or (re.search(PY_ROUTE + r"|\bapi_view\b|\bdjango\b", code) and AUTH_NAME.search(code)))
+
+
 def scan(code: str, file_name: str = "") -> tuple[str, list[Finding]]:
     """Returns (language, findings), duplicates removed, sorted by line."""
     lang = detect_language(code, file_name)
@@ -2818,6 +3952,8 @@ def scan(code: str, file_name: str = "") -> tuple[str, list[Finding]]:
             seen.add(key)
             unique.append(f)
     protect_findings(lang, lines, unique)
+    more_findings(lang, lines, unique)
+    unique.sort(key=lambda f: (f.line, f.kind))
     return lang, unique
 
 
@@ -2858,10 +3994,20 @@ POSSIBLE_CWE = {
     "NULL pointer dereference": "CWE-476", "PHP file inclusion": "CWE-98",
     "NoSQL injection": "CWE-943", "use of less trusted source": "CWE-348", "directory listing": "CWE-548",
     "trust boundary violation": "CWE-501",
+    "unsafe model file": "CWE-502", "download of code without integrity check": "CWE-494",
+    "missing authentication": "CWE-306", "missing authorization": "CWE-862",
+    "HTTP header injection": "CWE-113", "log injection": "CWE-117", "timing attack": "CWE-208",
+    "permissive CORS policy": "CWE-942",
+    "excessive agency": "CWE-862", "prompt injection": "CWE-1427",
 }
 
 
 CWE_NAMES = {
+    113: "Improper Neutralization of CRLF Sequences in HTTP Headers ('HTTP Request/Response Splitting')",
+    117: "Improper Output Neutralization for Logs", 208: "Observable Timing Discrepancy",
+    942: "Permissive Cross-domain Security Policy with Untrusted Domains",
+    306: "Missing Authentication for Critical Functionality", 494: "Download of Code Without Integrity Check", 862: "Missing Authorization",
+    1427: "Improper Neutralization of Input Used for LLM Prompting",
     628: "Function Call with Incorrectly Specified Arguments",
     20: "Improper Input Validation", 22: "Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')",
     77: "Improper Neutralization of Special Elements used in a Command ('Command Injection')",
@@ -2903,6 +4049,14 @@ CWE_NAMES = {
     1333: "Inefficient Regular Expression Complexity", 1336: "Improper Neutralization of Special Elements Used in a Template Engine",
 }
 FIX_HINTS = {
+    "header": "Remove carriage return and line feed from the value before putting it into the header.",
+    "log": "Remove or encode line breaks in the value before logging it.",
+    208: "Compare secrets with a constant-time function (hmac.compare_digest, MessageDigest.isEqual, hash_equals, timingSafeEqual).",
+    942: "Allow only a fixed list of origins when credentials are allowed.",
+    306: "Put the same login check (decorator, middleware or annotation) on this route as on the others.",
+    494: "Leave trust_remote_code off, or pin the reviewed code with revision=<commit hash>.",
+    862: "Check that the current user (or agent) is allowed to do this action before doing it.",
+    1427: "Keep the system message fixed and send the user's text as a separate message with the role user.",
     628: "Pass the arguments in the order the function expects; never pass a string literal where the function writes.",
     "sql": "Use a parameterized query (prepared statement) instead of building the SQL text.",
     "cmd": "Do not build shell commands from input; pass arguments as a list or escape them (escapeshellarg / shlex.quote).",
@@ -2943,7 +4097,8 @@ def _cwe_class(cwe: int) -> set:
     for cls, ids in {"sql": {89, 943, 564}, "cmd": {77, 78, 88}, "code": {94, 95, 1336, 917, 470},
                      "ldap": {90}, "xpath": {643, 91}, "xml": {91}, "xss": {79, 80, 116},
                      "path": {22, 23, 36, 73, 98, 434, 829}, "redirect": {601}, "nosql": {943},
-                     "url": {918}, "trust": {501}, "xxe": {611, 776, 827}}.items():
+                     "url": {918}, "trust": {501}, "xxe": {611, 776, 827},
+                     "header": {93, 113}, "log": {117}}.items():
         if cwe in ids:
             classes.add(cls)
     return classes
@@ -2954,12 +4109,17 @@ CWE_FAMILIES = [
     {415, 416, 476, 690, 761, 763, 824, 825},
     {400, 674, 770, 789, 832, 834, 835},
     {588, 704, 843},
+    {284, 285, 306, 862},
 ]
 
 # kinds the safety net does not add back (they are often side issues or noise)
 NET_SKIP = {"sensitive data in logs", "error message information exposure", "CSRF", "integer overflow",
             "integer overflow/underflow", "information exposure", "resource exhaustion",
-            "uncontrolled memory allocation"}
+            "uncontrolled memory allocation",
+            "missing authentication", "missing authorization"}     # the check may be in another file: the model decides
+# kinds it adds back only when outside data is known to reach the line
+NET_CONFIRMED = {"unsafe model file", "download of code without integrity check", "excessive agency", "prompt injection",
+                 "timing attack", "permissive CORS policy"}
 
 
 def parse_answer(answer: str) -> list[dict]:
@@ -2995,6 +4155,7 @@ SINK_WORDS = {
     "path": r"file|open|path|read|write|include|require|dir|unlink|send|stream|load|save|copy",
     "redirect": r"redirect|location|header|url|navigate", "nosql": r"find|query|where|collection|aggregate",
     "url": r"url|http|request|fetch|open|connect|curl|get\(", "trust": r"session|attribute|setattr",
+    "header": r"header|cookie|redirect", "log": r"log|print",
 }
 CLASS_KIND = {}
 for _k, _c in SINK_OF_KIND.items():
@@ -3154,7 +4315,7 @@ def verify_findings(findings: list, n_lines: int, answer: str, max_blocks: int =
                     r"(gets|strcpy|strcat|sprintf|vsprintf|scanf|sscanf|fscanf|wcscpy)", f.message)
                     or "only numbers" in f.message)):
                 continue
-            if kind in SINK_OF_KIND and not f.confirmed:
+            if (kind in SINK_OF_KIND or kind in NET_CONFIRMED) and not f.confirmed:
                 continue                  # injection-type flags: only when outside data is known to reach the line
             hint = re.search(r"usually CWE-(\d+)", with_cwe(f.message))
             if not hint:
@@ -3181,11 +4342,12 @@ def _SAFE_WORDS(message: str, fallback: bool = True) -> set:
              "LDAP": "ldap", "XPath": "xpath", "printed into the page": "xss", "HTTP response": "xss",
              "HTML": "xss", "file": "path", "include": "path", "redirect": "redirect",
              "database query object": "nosql", "URL": "url", "XML": "xml", "session": "trust",
-             "external entities": "xxe"}
+             "external entities": "xxe", "HTTP header": "header", "log line": "log"}
     found = {c for w, c in words.items() if w in message}
     if not fallback:
         return found
-    return found or {"sql", "cmd", "code", "ldap", "xpath", "xml", "xss", "path", "redirect", "nosql", "url", "trust", "xxe"}
+    return found or {"sql", "cmd", "code", "ldap", "xpath", "xml", "xss", "path", "redirect", "nosql", "url", "trust", "xxe",
+                     "header", "log"}
 
 
 def with_cwe(message: str) -> str:

@@ -41,7 +41,7 @@ def net_adds(f) -> bool:
     if kind == "buffer overflow" and (not re.match(
             r"(gets|strcpy|strcat|sprintf|vsprintf|scanf|sscanf|fscanf|wcscpy)", f.message) or "only numbers" in f.message):
         return False
-    if kind in P.SINK_OF_KIND and not f.confirmed:
+    if (kind in P.SINK_OF_KIND or kind in getattr(P, "NET_CONFIRMED", ())) and not f.confirmed:
         return False
     return bool(re.search(r"usually CWE-(\d+)", P.with_cwe(f.message)))
 
